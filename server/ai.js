@@ -4,6 +4,10 @@ import { EVENT_TYPES } from "./scoring.js";
 
 const groq = config.groqKey ? new Groq({ apiKey: config.groqKey }) : null;
 
+// Groq's free tier allows 8000 tokens per minute; 8000 chars of article text plus the
+// prompt and a bilingual answer can exceed that in a single request (HTTP 413).
+const MAX_ARTICLE_CHARS = 4000;
+
 const SYSTEM_PROMPT = `You are a feature extractor for a tech-news hub read by software engineers.
 You do NOT rate importance. You only extract facts and classify. Be literal and skeptical of marketing language.
 
@@ -101,7 +105,7 @@ export async function extractFeatures(articleText, title, source) {
     const completion = await chat({
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: `SOURCE: ${source}\nORIGINAL TITLE: ${title}\nARTICLE TEXT:\n${articleText.substring(0, 8000)}` },
+        { role: "user", content: `SOURCE: ${source}\nORIGINAL TITLE: ${title}\nARTICLE TEXT:\n${articleText.substring(0, MAX_ARTICLE_CHARS)}` },
       ],
       temperature: 0.2,
       response_format: { type: "json_object" },

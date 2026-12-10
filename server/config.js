@@ -13,7 +13,8 @@ export const config = {
   groqKey: env.GROQ_API_KEY,
   secret: env.DEFRAG_SECRET,
 
-  groqModel: env.GROQ_MODEL || "llama-3.1-8b-instant",
+  // llama-3.1-8b-instant was shut down on Groq (free/dev tier) on 2026-08-16.
+  groqModel: env.GROQ_MODEL || "openai/gpt-oss-20b",
   // Ukrainian title/summary doubles the output tokens; can be switched off.
   enableUk: env.ENABLE_UK !== "false",
 
