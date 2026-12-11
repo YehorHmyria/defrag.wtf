@@ -27,8 +27,8 @@ const Header = ({ tab, setTab, onOpenSearch, onOpenStack, stackCount, lang, setL
     <div className="container mx-auto max-w-6xl px-4 pt-3 flex flex-wrap items-start gap-x-4 gap-y-3">
       {/* wordmark */}
       <button onClick={() => setTab('feed')} className="pointer-events-auto order-1 lg:flex-1 flex items-center justify-start hover-glitch" aria-label="Defrag home">
-        <span className="text-2xl font-heading text-main leading-none bg-primary/85 backdrop-blur px-2 py-1 -ml-2">
-          DeFrag<span className="text-accent">.wtf</span>
+        <span className="text-[28px] font-heading font-semibold tracking-tight text-hot leading-none bg-primary/85 backdrop-blur px-2 py-1 -ml-2">
+          defrag
         </span>
       </button>
 
