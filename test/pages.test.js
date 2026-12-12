@@ -67,6 +67,7 @@ test("meta: tags replace the title and are escaped; descriptions are cut at a wo
   assert.ok(html.includes('property="og:type" content="article"'));
   assert.ok(!html.includes("DEFRAG"));
   assert.equal(describe("• First fact.\n• Second fact."), "First fact. Second fact.");
+  assert.equal(describe("• No full stop\n• Second fact"), "No full stop. Second fact.");
   const long = describe(`• ${"word ".repeat(80)}`, 200);
   assert.ok(long.length <= 201 && long.endsWith("…"));
 });
