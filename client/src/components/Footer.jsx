@@ -1,0 +1,16 @@
+import Link from './Link';
+
+const Footer = () => (
+  <footer className="mt-24 border-t border-base-border">
+    <div className="container mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[11px] uppercase text-muted" style={{ letterSpacing: '0.14em' }}>
+      <span>defrag · tech news, untangled</span>
+      <nav className="flex gap-5" aria-label="Footer">
+        <Link to="/companies" className="hover:text-main">Companies</Link>
+        <Link to="/privacy" className="hover:text-main">Privacy</Link>
+        <a href="https://github.com/YehorHmyria/defrag.wtf" target="_blank" rel="noopener noreferrer" className="hover:text-main">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+);
+
+export default Footer;

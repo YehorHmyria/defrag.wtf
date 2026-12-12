@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
  *   /event/<uuid>[/<slug>]   one event
  *   /company/<slug>          a company or technology
  *   /companies               the ranking
+ *   /privacy                 privacy notice and analytics switch
  */
 export function parseRoute(pathname) {
   const p = pathname.replace(/\/+$/, '') || '/';
@@ -13,6 +14,7 @@ export function parseRoute(pathname) {
   m = p.match(/^\/company\/([^/]+)$/);
   if (m) return { name: 'company', slug: decodeURIComponent(m[1]).toLowerCase() };
   if (p === '/companies') return { name: 'companies' };
+  if (p === '/privacy') return { name: 'privacy' };
   return { name: 'home' };
 }
 

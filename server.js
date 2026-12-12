@@ -64,6 +64,11 @@ app.get("/company/:slug", safely(async (req) => {
     url: `${SITE}/company/${page.slug}`,
   };
 }));
+app.get("/privacy", safely(async () => ({
+  title: "Privacy | Defrag",
+  description: "What Defrag collects (EU-hosted usage analytics, no cookies, no ads) and how to switch it off.",
+  url: `${SITE}/privacy`,
+})));
 app.get("/companies", safely(async () => ({
   title: "Companies and technologies in tech news | Defrag",
   description: "Companies and technologies ranked by how many tech news events mention them, with their latest news.",
@@ -79,6 +84,7 @@ app.get("/sitemap.xml", async (req, res) => {
     const urls = [
       url(`${SITE}/`, null, "hourly"),
       url(`${SITE}/companies`, null, "daily"),
+      url(`${SITE}/privacy`, null, "yearly"),
       ...entities.map((e) => url(`${SITE}/company/${encodeURIComponent(e.slug)}`, e.last_seen, "daily")),
       ...events.map((e) => url(`${SITE}/event/${e.id}/${slugify(e.title)}`, e.last_seen, "weekly")),
     ];

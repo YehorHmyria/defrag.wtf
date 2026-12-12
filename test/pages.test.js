@@ -83,3 +83,13 @@ test("ingest proxy: routes static files to the assets host and drops edge header
   }, "5.6.7.8");
   assert.deepEqual(h, { "user-agent": "UA", "content-type": "text/plain", "x-forwarded-for": "5.6.7.8" });
 });
+
+test("client router knows the page URLs", async () => {
+  const { parseRoute } = await import("../client/src/lib/router.js");
+  assert.deepEqual(parseRoute("/privacy"), { name: "privacy" });
+  assert.deepEqual(parseRoute("/companies/"), { name: "companies" });
+  assert.deepEqual(parseRoute("/company/c-plus-plus"), { name: "company", slug: "c-plus-plus" });
+  assert.deepEqual(parseRoute("/event/0519E052-0D5D-4B52-BF11-0B88A5D119CE/any-title"), { name: "event", id: "0519e052-0d5d-4b52-bf11-0b88a5d119ce" });
+  assert.deepEqual(parseRoute("/event/not-a-uuid"), { name: "home" });
+  assert.deepEqual(parseRoute("/"), { name: "home" });
+});

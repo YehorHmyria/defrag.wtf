@@ -16,6 +16,8 @@ import InstallPrompt from './components/InstallPrompt';
 import EventPage from './components/pages/EventPage';
 import CompanyPage from './components/pages/CompanyPage';
 import CompaniesPage from './components/pages/CompaniesPage';
+import PrivacyPage from './components/pages/PrivacyPage';
+import Footer from './components/Footer';
 import { useRoute, navigate } from './lib/router';
 import { track } from './lib/analytics';
 import { useLocalStorage, useSessionState, useAsync } from './lib/hooks';
@@ -86,10 +88,10 @@ function App() {
     setTab('feed');
     if (onPage) navigate('/');
   };
-  const activeTab = route.name === 'home' ? tab : route.name === 'event' ? null : 'companies';
+  const activeTab = route.name === 'home' ? tab : route.name === 'company' || route.name === 'companies' ? 'companies' : null;
 
   return (
-    <div className="min-h-screen font-mono selection:bg-accent selection:text-black pb-24">
+    <div className="min-h-screen font-mono selection:bg-accent selection:text-black">
       {splash && <Splash onDone={endSplash} />}
       <Header
           tab={activeTab} setTab={goTab} lang={lang} setLang={(l) => { setLang(l); track('lang_switched', { lang: l }); }}
@@ -111,6 +113,7 @@ function App() {
             <CompanyPage key={route.slug} slug={route.slug} lang={lang} saved={saved} onSave={toggleSave} onShowInFeed={openEntity} />
           )}
           {route.name === 'companies' && <CompaniesPage />}
+          {route.name === 'privacy' && <PrivacyPage />}
           {!onPage && tab === 'feed' && (
             <>
               <StatsStrip stats={statsQ.data} />
@@ -134,6 +137,7 @@ function App() {
           )}
         </main>
       </div>
+      <Footer />
 
       <SearchModal isOpen={isSearchOpen} onClose={() => setSearchOpen(false)} />
       <StackDrawer isOpen={isStackOpen} onClose={() => setStackOpen(false)} stack={stack} setStack={setStack} />
