@@ -8,7 +8,21 @@ import express from "express";
 const API_HOST = "https://eu.i.posthog.com";
 const ASSETS_HOST = "https://eu-assets.i.posthog.com";
 // hop-by-hop headers and ones fetch sets itself
-const SKIP = new Set(["host", "connection", "content-length", "transfer-encoding", "cookie", "accept-encoding"]);
+const SKIP = new Set(["host", "connection", "content-length", "transfer-encoding", "cookie", "accept-encoding",
+  "forwarded", "via", "cdn-loop", "true-client-ip", "x-real-ip"]);
+// headers our own edge (Railway behind Cloudflare) adds: passing them on to PostHog's Cloudflare-hosted
+// assets host makes it answer 403 "error 1000, DNS points to prohibited IP"
+const EDGE = /^(cf-|x-forwarded-|x-railway-|x-envoy-)/;
+
+/** Request headers to pass on: the browser's own, without edge/proxy headers. */
+export function forwardHeaders(incoming, clientIp) {
+  const headers = {};
+  for (const [k, v] of Object.entries(incoming)) {
+    if (typeof v === "string" && !SKIP.has(k) && !EDGE.test(k)) headers[k] = v;
+  }
+  if (clientIp) headers["x-forwarded-for"] = clientIp; // keeps visitor country right instead of the server's
+  return headers;
+}
 
 export function targetUrl(originalUrl) {
   const rest = originalUrl.replace(/^\/ingest/, "") || "/";
@@ -19,11 +33,11 @@ export function ingestProxy() {
   const router = express.Router();
   router.use("/ingest", express.raw({ type: () => true, limit: "20mb" }), async (req, res) => {
     try {
-      const headers = {};
-      for (const [k, v] of Object.entries(req.headers)) if (!SKIP.has(k) && typeof v === "string") headers[k] = v;
-      headers["x-forwarded-for"] = req.ip; // keeps visitor country right instead of the server's
+      const url = targetUrl(req.originalUrl);
+      // static files need no visitor IP; events do (country lookup)
+      const headers = forwardHeaders(req.headers, url.startsWith(ASSETS_HOST) ? null : req.ip);
       const hasBody = !["GET", "HEAD"].includes(req.method) && Buffer.isBuffer(req.body) && req.body.length;
-      const r = await fetch(targetUrl(req.originalUrl), {
+      const r = await fetch(url, {
         method: req.method,
         headers,
         body: hasBody ? req.body : undefined,

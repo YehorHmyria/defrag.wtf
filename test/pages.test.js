@@ -71,3 +71,15 @@ test("meta: tags replace the title and are escaped; descriptions are cut at a wo
   const long = describe(`• ${"word ".repeat(80)}`, 200);
   assert.ok(long.length <= 201 && long.endsWith("…"));
 });
+
+test("ingest proxy: routes static files to the assets host and drops edge headers", async () => {
+  const { targetUrl, forwardHeaders } = await import("../server/ingest.js");
+  assert.equal(targetUrl("/ingest/e/?ip=1"), "https://eu.i.posthog.com/e/?ip=1");
+  assert.equal(targetUrl("/ingest/static/recorder.js?v=1"), "https://eu-assets.i.posthog.com/static/recorder.js?v=1");
+  const h = forwardHeaders({
+    "user-agent": "UA", "content-type": "text/plain", host: "defrag.wtf", cookie: "a=b",
+    "cf-ray": "x", "cf-connecting-ip": "1.1.1.1", "cdn-loop": "cloudflare", "x-forwarded-for": "9.9.9.9",
+    "x-forwarded-host": "defrag.wtf", "x-railway-request-id": "r", via: "1.1 edge",
+  }, "5.6.7.8");
+  assert.deepEqual(h, { "user-agent": "UA", "content-type": "text/plain", "x-forwarded-for": "5.6.7.8" });
+});
