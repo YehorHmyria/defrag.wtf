@@ -1,131 +1,148 @@
-import { useEffect, useRef, useState, useMemo } from 'react';
-import { forceSimulation, forceLink, forceManyBody, forceCenter, forceCollide } from 'd3-force';
+import { useMemo, useRef, useCallback } from 'react';
+import { X, ArrowUpRight, ArrowDown } from 'lucide-react';
 import LoadingState from './LoadingState';
 import EventMap from './EventMap';
-import AsciiBackdrop from './AsciiBackdrop';
-import { getGraph } from '../lib/api';
-import { useAsync } from '../lib/hooks';
+import EventCard from './EventCard';
+import { getMap } from '../lib/api';
+import { useAsync, useSessionState } from '../lib/hooks';
 
-const W = 900, H = 560;
-const TYPE_COLOR = { TECH: 'rgb(var(--color-accent-rgb))', COMPANY: 'rgb(var(--color-secondary-rgb))', PRODUCT: 'rgb(var(--color-hot-rgb))', PERSON: 'rgb(var(--text-muted-rgb))' };
+const RANGES = [[1, '24H'], [2, '48H'], [7, '7D']];
+const VIEW_KEY = 'defrag_graph_view';
 
-const GraphView = ({ onOpenEntity, stack, labels }) => {
-  const [days, setDays] = useState(7);
-  const { data, loading, error } = useAsync(() => getGraph({ days, min: days > 3 ? 2 : 1 }), [days]);
-  const [layout, setLayout] = useState({ nodes: [], links: [] });
-  const [hover, setHover] = useState(null);
-  const [selected, setSelected] = useState(null);
-  const simRef = useRef(null);
-  const svgRef = useRef(null);
-  const drag = useRef(null);
+// The map view (pan and zoom) changes on every wheel tick, so it goes straight to sessionStorage
+// instead of React state: no re-render of the news list while zooming, nothing lost on a tab switch.
+const readView = () => { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY)); } catch { return null; } };
+const writeView = (v) => { try { v ? sessionStorage.setItem(VIEW_KEY, JSON.stringify(v)) : sessionStorage.removeItem(VIEW_KEY); } catch { /* ignore */ } };
 
-  useEffect(() => {
-    if (!data) return;
-    const nodes = data.nodes.map((n) => ({ ...n }));
-    const links = data.links.map((l) => ({ ...l }));
-    const sim = forceSimulation(nodes)
-      .force('link', forceLink(links).id((d) => d.id).distance((l) => 90 - Math.min(l.weight, 4) * 8).strength(0.5))
-      .force('charge', forceManyBody().strength(-160))
-      .force('center', forceCenter(W / 2, H / 2))
-      .force('collide', forceCollide().radius((d) => radius(d) + 6));
-    let raf = 0;
-    sim.on('tick', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setLayout({ nodes: [...nodes], links: [...links] })); });
-    simRef.current = sim;
-    return () => { sim.stop(); cancelAnimationFrame(raf); };
-  }, [data]);
+/**
+ * Graph page: the event map (entities as hubs, their news as dots) with the news of the selected
+ * node listed underneath. Range, selection, map view and "intro played" are kept for the session.
+ */
+const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
+  const [days, setDays] = useSessionState('defrag_graph_days', 2);
+  const [selected, setSelected] = useSessionState('defrag_graph_selected', null); // { type: 'hub' | 'event', id }
+  const [played, setPlayed] = useSessionState('defrag_graph_played', false);
+  const { data, loading, error } = useAsync(() => getMap({ days, hubs: 18 }), [days]);
+  const listRef = useRef(null);
 
-  const neighbours = useMemo(() => {
-    const map = new Map();
-    (data?.links || []).forEach((l) => {
-      const a = l.source.id || l.source, b = l.target.id || l.target;
-      (map.get(a) || map.set(a, new Set()).get(a)).add(b);
-      (map.get(b) || map.set(b, new Set()).get(b)).add(a);
-    });
-    return map;
-  }, [data]);
+  const hubs = useMemo(() => new Map((data?.hubs || []).map((h) => [h.id, h])), [data]);
+  const isSaved = (e) => saved.some((s) => s.id === e.id);
 
-  const focus = hover || selected;
-  const lit = (id) => !focus || id === focus || neighbours.get(focus)?.has(id);
-  const stackSet = new Set(stack);
-
-  const toSvg = (e) => {
-    const r = svgRef.current.getBoundingClientRect();
-    return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
+  const changeDays = (d) => {
+    if (d === days) return;
+    setDays(d);
+    setSelected(null);
+    writeView(null);
   };
-  const onDown = (e, n) => { e.target.setPointerCapture(e.pointerId); drag.current = n; simRef.current.alphaTarget(0.3).restart(); n.moved = false; };
-  const onMove = (e) => { const n = drag.current; if (!n) return; const [x, y] = toSvg(e); n.fx = x; n.fy = y; n.moved = true; };
-  const onUp = (n) => { simRef.current.alphaTarget(0); n.fx = null; n.fy = null; drag.current = null; if (!n.moved) setSelected(selected === n.id ? null : n.id); };
 
-  const sel = layout.nodes.find((n) => n.id === selected);
+  // a selection from another range (or from data that has since changed) is dropped
+  const valid = data && selected && (selected.type === 'hub' ? hubs.has(selected.id) : data.events.some((e) => e.id === selected.id));
+  const sel = valid ? selected : null;
+
+  const onSelect = useCallback((next) => setSelected(next), [setSelected]);
+  const onViewChange = useCallback((v) => writeView({ ...v, days }), [days]);
+  const kept = readView();
+  const onPlayed = useCallback(() => setPlayed(true), [setPlayed]);
+
+  const toList = () => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  let list = [], title = null, sub = null, hub = null;
+  if (data && sel?.type === 'hub') {
+    hub = hubs.get(sel.id);
+    list = data.events.filter((e) => e.hubs.includes(sel.id));
+    title = hub.name;
+    sub = `${hub.type} · ${hub.count} event${hub.count === 1 ? '' : 's'} in the last ${days === 1 ? '24 hours' : `${days} days`}` +
+      (list.length < hub.count ? ` · top ${list.length} by impact` : '');
+  } else if (data && sel?.type === 'event') {
+    const ev = data.events.find((e) => e.id === sel.id);
+    list = [ev];
+    title = 'Selected story';
+    sub = ev.hubs.length ? `Linked to ${ev.hubs.map((h) => hubs.get(h)?.name).filter(Boolean).join(', ')}` : null;
+  }
 
   return (
     <div>
-      <h2 className="font-heading text-3xl mb-1">Event map</h2>
-      <p className="mb-3 max-w-xl text-xs text-muted">Today's top events as hubs. Every dot is an article; a defrag head pulls the tangle into clusters.</p>
-      <EventMap labels={labels} className="mb-12 h-[420px]" />
-
-      <h2 className="font-heading text-3xl mb-1">Entity graph</h2>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <p className="text-xs text-muted max-w-xl">
-          Entities extracted from the news, linked when they appear in the same event. Node size = number of events.
-          Drag to rearrange, click to inspect.
-        </p>
-        <div className="flex border border-base-border">
-          {[[1, '24H'], [7, '7D'], [30, '30D']].map(([v, l]) => (
-            <button key={v} onClick={() => setDays(v)} aria-pressed={days === v}
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-heading text-3xl mb-1">Event map</h2>
+          <p className="max-w-xl text-xs text-muted">
+            The most mentioned companies and technologies are hubs; every dot is a news event about them.
+            Scroll to zoom, drag to pan, click a hub to list its news below.
+          </p>
+        </div>
+        <div className="flex border border-base-border" role="group" aria-label="Time range">
+          {RANGES.map(([v, l]) => (
+            <button key={v} onClick={() => changeDays(v)} aria-pressed={days === v}
               className={`px-3 py-1 text-xs ${days === v ? 'bg-accent text-primary' : 'text-muted hover:text-main'}`}>{l}</button>
           ))}
         </div>
       </div>
 
-      {loading ? <LoadingState rows={2} /> : error ? <div className="text-hot text-center py-16">Graph unavailable.</div> :
-       data.nodes.length === 0 ? <div className="text-center py-24 text-muted border border-dashed border-base-border">Not enough linked entities yet. Run an ingestion or widen the range.</div> : (
-        <div className="band-dark relative overflow-hidden border border-base-border">
-          <AsciiBackdrop opacity={0.05} />
-          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="relative w-full h-auto touch-none select-none" onPointerMove={onMove} role="img" aria-label="Entity relationship graph">
-            {layout.links.map((l, i) => {
-              const a = l.source.id || l.source, b = l.target.id || l.target;
-              if (!l.source.x) return null;
-              const on = !focus || a === focus || b === focus;
-              return <line key={i} x1={l.source.x} y1={l.source.y} x2={l.target.x} y2={l.target.y}
-                stroke="rgb(var(--text-muted-rgb))" strokeOpacity={on ? 0.45 : 0.06} strokeWidth={Math.min(1 + l.weight * 0.6, 4)} />;
-            })}
-            {layout.nodes.map((n) => {
-              if (n.x == null) return null;
-              const mine = stackSet.has(n.id);
-              return (
-                <g key={n.id} transform={`translate(${n.x},${n.y})`} opacity={lit(n.id) ? 1 : 0.25}
-                  onPointerDown={(e) => onDown(e, n)} onPointerUp={() => onUp(n)}
-                  onPointerEnter={() => setHover(n.id)} onPointerLeave={() => setHover(null)} style={{ cursor: 'grab' }}>
-                  <circle r={radius(n)} fill={TYPE_COLOR[n.type] || TYPE_COLOR.TECH} fillOpacity={0.22}
-                    stroke={mine ? 'rgb(var(--text-main-rgb))' : TYPE_COLOR[n.type] || TYPE_COLOR.TECH} strokeWidth={mine ? 3 : n.id === selected ? 3 : 1.5} />
-                  <text y={radius(n) + 12} textAnchor="middle" fontSize="11" fill="rgb(var(--text-main-rgb))" style={{ pointerEvents: 'none' }}>{n.name}</text>
-                </g>
-              );
-            })}
-          </svg>
-
-          <div className="absolute left-3 bottom-3 flex flex-wrap gap-3 text-[10px] text-muted bg-primary/80 px-2 py-1">
-            {Object.entries(TYPE_COLOR).map(([t, c]) => (
-              <span key={t} className="flex items-center gap-1"><i className="inline-block w-2 h-2 rounded-full" style={{ background: c }} />{t}</span>
-            ))}
-            {stack.length > 0 && <span>◯ white ring = in your stack</span>}
-          </div>
-
-          {sel && (
-            <div className="absolute right-3 top-3 w-60 bg-primary border border-accent p-3 text-xs">
-              <div className="font-heading text-2xl text-accent leading-none">{sel.name}</div>
-              <div className="text-muted mt-1">{sel.type} · {sel.count} events · peak impact {sel.impact}</div>
-              <div className="mt-2 text-muted">Linked: {[...(neighbours.get(sel.id) || [])].slice(0, 8).join(', ') || '—'}</div>
-              <button className="btn-dedsec mt-3 w-full" onClick={() => onOpenEntity(sel.name)}>Open events</button>
-            </div>
-          )}
+      {loading ? <LoadingState rows={3} /> : error ? (
+        <div className="text-hot text-center py-16">Map unavailable.</div>
+      ) : data.hubs.length === 0 ? (
+        <div className="text-center py-24 text-muted border border-dashed border-base-border">No news in this range yet. Pick a wider range.</div>
+      ) : (
+        <div className="relative">
+        <EventMap
+          key={days}
+          map={data}
+          events={data.events}
+          selected={sel}
+          onSelect={onSelect}
+          view={kept?.days === days ? kept : null}
+          onViewChange={onViewChange}
+          played={played}
+          onPlayed={onPlayed}
+          className="h-[min(78vh,780px)] min-h-[520px] border border-base-border"
+        />
+        {/* the map stays in place while exploring; this jumps to the news of the picked node */}
+        {sel && list.length > 0 && (
+          <button onClick={toList}
+            className="absolute bottom-10 left-1/2 flex -translate-x-1/2 items-center gap-1.5 border border-white/25 bg-black/70 px-3 py-1.5 text-[11px] uppercase text-white hover:bg-black/90"
+            style={{ letterSpacing: '0.12em' }}>
+            {sel.type === 'hub' ? `${title} · ${list.length} news below` : 'Story below'} <ArrowDown size={12} />
+          </button>
+        )}
         </div>
       )}
+
+      <section ref={listRef} className="scroll-mt-28 pt-8" aria-live="polite">
+        {!sel ? (
+          data?.hubs?.length ? <p className="text-xs text-muted">Click a hub on the map to list its news here.</p> : null
+        ) : (
+          <>
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h3 className="font-heading text-2xl text-main">{title}</h3>
+                {sub && <p className="text-xs text-muted mt-0.5">{sub}</p>}
+              </div>
+              <div className="flex gap-2">
+                {hub && (
+                  <button className="chip" onClick={() => onOpenEntity(hub.name)}>
+                    All in feed <ArrowUpRight size={12} />
+                  </button>
+                )}
+                <button className="chip" onClick={() => setSelected(null)} aria-label="Clear selection">
+                  Clear <X size={12} />
+                </button>
+              </div>
+            </div>
+            <div className="space-y-4">
+              {list.map((e) => (
+                <EventCard key={e.id} event={e} lang={lang} isSaved={isSaved(e)} onSave={onSave}
+                  onEntity={(name) => {
+                    const id = String(name).toLowerCase();
+                    if (hubs.has(id)) setSelected({ type: 'hub', id });
+                    else onOpenEntity(name);
+                  }} />
+              ))}
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 };
-
-function radius(n) { return 7 + Math.sqrt(n.count) * 5; }
 
 export default GraphView;

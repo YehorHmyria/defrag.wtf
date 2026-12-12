@@ -1,0 +1,66 @@
+/**
+ * Event map for the Graph page: the busiest entities become hubs and their events are the dots.
+ * An event that mentions several hubs is linked to each of them, so shared stories sit between hubs.
+ *
+ * Pure: takes grouped events (api.js groupEvents) and the raw articles (only for entity types).
+ */
+export function buildEventMap(events, articles, { hubs = 18, perHub = 16 } = {}) {
+  const typeOf = new Map();
+  for (const a of articles) {
+    for (const e of a.entities || []) {
+      const k = String(e.name).toLowerCase();
+      if (!typeOf.has(k)) typeOf.set(k, String(e.type || "TECH").toUpperCase());
+    }
+  }
+
+  const byEntity = new Map();
+  for (const ev of events) {
+    for (const name of new Set((ev.entities || []).map(String))) {
+      const k = name.toLowerCase();
+      if (!byEntity.has(k)) byEntity.set(k, { id: k, name, type: typeOf.get(k) || "TECH", count: 0, impact: 0, events: [] });
+      const h = byEntity.get(k);
+      h.count++;
+      h.impact = Math.max(h.impact, ev.max_impact);
+      h.events.push(ev);
+    }
+  }
+
+  const chosen = [...byEntity.values()]
+    .sort((a, b) => b.count - a.count || b.impact - a.impact || a.id.localeCompare(b.id))
+    .slice(0, hubs);
+  const hubIds = new Set(chosen.map((h) => h.id));
+
+  const byImpact = (a, b) => b.max_impact - a.max_impact || new Date(b.last_seen) - new Date(a.last_seen);
+  const kept = new Map();
+  for (const h of chosen) {
+    for (const ev of [...h.events].sort(byImpact).slice(0, perHub)) {
+      if (!kept.has(ev.id)) kept.set(ev.id, ev);
+    }
+  }
+
+  const outEvents = [...kept.values()].sort(byImpact).map((ev) => ({
+    ...ev,
+    hubs: [...new Set((ev.entities || []).map((n) => String(n).toLowerCase()))].filter((k) => hubIds.has(k)),
+  }));
+
+  // hub-to-hub links: how many of the kept events two hubs share
+  const pairs = new Map();
+  for (const ev of outEvents) {
+    const hs = [...ev.hubs].sort();
+    for (let i = 0; i < hs.length; i++) {
+      for (let j = i + 1; j < hs.length; j++) {
+        const key = `${hs[i]}|${hs[j]}`;
+        pairs.set(key, (pairs.get(key) || 0) + 1);
+      }
+    }
+  }
+
+  return {
+    hubs: chosen.map(({ events: _events, ...h }) => h),
+    events: outEvents,
+    links: [...pairs.entries()].map(([key, weight]) => {
+      const [source, target] = key.split("|");
+      return { source, target, weight };
+    }),
+  };
+}

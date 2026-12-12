@@ -6,6 +6,8 @@ import { SOURCES, trustByName, kindByName } from "./sources.js";
 import { computeCredibility } from "./scoring.js";
 import { answerFromContext } from "./ai.js";
 import { runDefragProcess, runState } from "./pipeline.js";
+import { buildEventMap } from "./eventmap.js";
+import { checkQuestion, isGrounded, createDailyQuota, REFUSAL, SERVICE_ANSWER } from "./askguard.js";
 
 export const router = express.Router();
 
@@ -218,6 +220,17 @@ router.get("/api/graph", guard(async (req, res) => {
   res.json(data);
 }));
 
+/** Event map: the busiest entities as hubs, their events (full event objects) as dots. */
+router.get("/api/map", guard(async (req, res) => {
+  const days = clampInt(req.query.days, 2, 1, 30);
+  const hubs = clampInt(req.query.hubs, 18, 4, 40);
+  const data = await cached(`map:${days}:${hubs}`, 120_000, async () => {
+    const articles = await fetchWindow(days * 24, 1500);
+    return { days, ...buildEventMap(groupEvents(articles), articles, { hubs, perHub: 16 }) };
+  })();
+  res.json(data);
+}));
+
 /** Per-day event counts for the hottest entities. */
 router.get("/api/trends", guard(async (req, res) => {
   const days = clampInt(req.query.days, 14, 3, 60);
@@ -296,6 +309,10 @@ router.get("/api/sources", (req, res) =>
 
 // ---- Ask Defrag (RAG over the article base) ---------------------------------
 const askHits = new Map();
+const askQuota = createDailyQuota({
+  perClient: Number(process.env.ASK_DAILY_PER_CLIENT) || 40,
+  total: Number(process.env.ASK_DAILY_TOTAL) || 400,
+});
 const STOPWORDS = new Set("what which when where who whom whose why how is are was were be been the a an of to in on for and or with by at from about this that these those did does do has have had happened new latest recent tell me show give any anything".split(" "));
 
 router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) => {
@@ -306,7 +323,11 @@ router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) =
   askHits.set(ip, [...hits, now]);
 
   const question = String(req.body?.question || "").trim().slice(0, 300);
-  if (question.length < 3) return res.status(400).json({ error: "Question too short" });
+  const check = checkQuestion(question);
+  if (check.kind === "short") return res.status(400).json({ error: "Question too short" });
+  // off-topic tasks and questions about Defrag itself are answered without the model
+  if (check.kind === "offtopic") return res.json({ answer: REFUSAL, sources: [], refused: true });
+  if (check.kind === "service") return res.json({ answer: SERVICE_ANSWER, sources: [] });
 
   const words = [...new Set(question.toLowerCase().match(/[\p{L}\p{N}.+#-]{2,}/gu) || [])].filter((w) => !STOPWORDS.has(w)).slice(0, 8);
   if (!words.length) return res.json({ answer: "Ask about a specific technology, company or event.", sources: [] });
@@ -320,8 +341,23 @@ router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) =
   if (error) return res.status(500).json({ error: error.message });
   if (!data?.length) return res.json({ answer: "No matching articles in the Defrag database.", sources: [] });
 
+  const limit = askQuota.take(ip);
+  if (limit) {
+    return res.status(429).json({
+      error: limit === "client" ? "Daily limit reached for your connection. Try again tomorrow." : "Ask Defrag has reached its daily limit. Try again tomorrow.",
+    });
+  }
+
   const context = data.map((a, i) => `[${i + 1}] ${a.title} (${a.source_name}, ${a.published_at.slice(0, 10)})\n${a.summary}`).join("\n\n");
-  const answer = await answerFromContext(question, context);
+  let answer;
+  try {
+    answer = await answerFromContext(question, context);
+  } catch (err) {
+    if (err.quota) return res.status(503).json({ error: "The AI quota is used up for now. Try again in a few minutes." });
+    throw err;
+  }
+  // an answer without citations is not grounded in the news: do not pass it on
+  if (!isGrounded(answer)) return res.json({ answer: REFUSAL, sources: [], refused: true });
   res.json({
     answer,
     sources: data.map((a, i) => ({ n: i + 1, title: a.title, url: a.original_url, source_name: a.source_name, published_at: a.published_at })),

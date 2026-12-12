@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 
-/** localStorage-backed state that never throws (private mode, quota, bad JSON). */
-export function useLocalStorage(key, initial) {
+/** State kept in a Web Storage area ('local' | 'session'); never throws (private mode, quota, bad JSON). */
+const areaOf = (area) => (area === 'local' ? localStorage : sessionStorage);
+
+function useStoredState(area, key, initial) {
   const [value, setValue] = useState(() => {
     try {
-      const raw = localStorage.getItem(key);
+      const raw = areaOf(area).getItem(key);
       return raw !== null ? JSON.parse(raw) : initial;
     } catch {
       return initial;
@@ -12,10 +14,23 @@ export function useLocalStorage(key, initial) {
   });
   useEffect(() => {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      areaOf(area).setItem(key, JSON.stringify(value));
     } catch { /* ignore */ }
-  }, [key, value]);
+  }, [area, key, value]);
   return [value, setValue];
+}
+
+/** localStorage-backed state: survives closing the browser (stack, language, saved items). */
+export function useLocalStorage(key, initial) {
+  return useStoredState('local', key, initial);
+}
+
+/**
+ * sessionStorage-backed state: page state (filters, selected node, map view, last answer) that
+ * survives switching tabs and reloading, and resets when the browser tab is closed.
+ */
+export function useSessionState(key, initial) {
+  return useStoredState('session', key, initial);
 }
 
 /** Generic async loader: { data, loading, error, reload }. */

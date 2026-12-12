@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Send } from 'lucide-react';
 import { askDefrag } from '../lib/api';
+import { useSessionState } from '../lib/hooks';
 
 const EXAMPLES = ['What happened with Kubernetes recently?', 'Any new CVEs affecting Linux?', 'What did OpenAI release?'];
 
@@ -18,23 +19,29 @@ const Answer = ({ text, sources }) => (
 );
 
 const AskView = () => {
-  const [q, setQ] = useState('');
-  const [state, setState] = useState({ loading: false, result: null, error: null });
+  // the question and the last answer are kept for the session (switching tabs or reloading keeps them)
+  const [q, setQ] = useSessionState('defrag_ask_q', '');
+  const [last, setLast] = useSessionState('defrag_ask_last', { result: null, error: null });
+  const [loading, setLoading] = useState(false);
+  const state = { loading, ...last };
 
   const ask = async (question) => {
     if (question.trim().length < 3) return;
-    setState({ loading: true, result: null, error: null });
+    setLoading(true);
+    setLast({ result: null, error: null });
     try {
-      setState({ loading: false, result: await askDefrag(question), error: null });
+      setLast({ result: await askDefrag(question), error: null });
     } catch (e) {
-      setState({ loading: false, result: null, error: e.response?.data?.error || 'Request failed' });
+      setLast({ result: null, error: e.response?.data?.error || 'Request failed. Try again in a minute.' });
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <div className="max-w-3xl mx-auto">
       <h2 className="text-3xl font-heading mb-1">ASK DEFRAG</h2>
-      <p className="text-xs text-muted mb-4">Answers are generated only from articles in the Defrag database and always cite them. No sources means no answer.</p>
+      <p className="text-xs text-muted mb-4">Answers are generated only from articles in the Defrag database and always cite them. No sources means no answer. Requests that are not about the news (code, texts, translations) are declined.</p>
 
       <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="flex gap-2 mb-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={300} placeholder="Ask about a technology, company or event…"

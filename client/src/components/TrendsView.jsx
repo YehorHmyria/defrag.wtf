@@ -1,8 +1,7 @@
 import LoadingState from './LoadingState';
 import { getTrends } from '../lib/api';
-import { useAsync } from '../lib/hooks';
+import { useAsync, useSessionState } from '../lib/hooks';
 import { TYPE_LABELS } from '../lib/format';
-import { useState } from 'react';
 
 const Spark = ({ counts, w = 260, h = 36 }) => {
   const max = Math.max(1, ...counts);
@@ -18,7 +17,7 @@ const Spark = ({ counts, w = 260, h = 36 }) => {
 };
 
 const TrendsView = ({ onOpenEntity }) => {
-  const [days, setDays] = useState(14);
+  const [days, setDays] = useSessionState('defrag_trends_days', 14);
   const { data, loading, error } = useAsync(() => getTrends({ days }), [days]);
 
   if (loading) return <LoadingState rows={3} />;

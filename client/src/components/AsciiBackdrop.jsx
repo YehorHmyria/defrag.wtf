@@ -9,8 +9,10 @@ const SCRAMBLE = 'ABCDEFGHKLMNPRSTUXYZ0123456789#%/<>*+';
 /**
  * Faint rows of monospace text that fill a dark section (Content Architecture style).
  * Letters near the pointer wake up and scramble. Colour comes from the parent's `color`.
+ * hoverBoost / hoverMax: how much brighter letters near the pointer get (keep both low for a barely
+ * visible backdrop, e.g. behind the event map).
  */
-const AsciiBackdrop = ({ className = '', opacity = 0.1 }) => {
+const AsciiBackdrop = ({ className = '', opacity = 0.1, hoverBoost = 0.65, hoverMax = 0.75 }) => {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -48,7 +50,7 @@ const AsciiBackdrop = ({ className = '', opacity = 0.1 }) => {
           const near = d < 110;
           const ch = near && Math.random() < 0.35 ? SCRAMBLE[Math.floor(Math.random() * SCRAMBLE.length)] : line[c + shift];
           if (ch === ' ') continue;
-          const a = near ? Math.min(0.75, opacity + (1 - d / 110) * 0.65) : opacity;
+          const a = near ? Math.min(hoverMax, opacity + (1 - d / 110) * hoverBoost) : opacity;
           ctx.fillStyle = `rgba(${color[0]},${color[1]},${color[2]},${a})`;
           ctx.fillText(ch, x, y);
         }
@@ -77,7 +79,7 @@ const AsciiBackdrop = ({ className = '', opacity = 0.1 }) => {
       parent?.removeEventListener('pointermove', onMove);
       parent?.removeEventListener('pointerleave', onLeave);
     };
-  }, [opacity]);
+  }, [opacity, hoverBoost, hoverMax]);
 
   return <canvas ref={ref} className={`pointer-events-none absolute inset-0 h-full w-full ${className}`} aria-hidden="true" />;
 };

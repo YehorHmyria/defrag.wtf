@@ -4,7 +4,7 @@ import { buildScribble } from '../lib/scribble';
  * Ring path in a 64x64 box: the same coiled loops the hero thread ends in
  * (buildScribble().order), sampled every 5th point.
  */
-export const RING_PATH = (() => {
+const RING_PATH = (() => {
   const { order } = buildScribble(11);
   const C = 32, R = 26.5;
   return order

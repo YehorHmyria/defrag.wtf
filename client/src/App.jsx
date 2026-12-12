@@ -13,8 +13,8 @@ import Hero from './components/Hero';
 import Splash from './components/Splash';
 import DefragButton from './components/DefragButton';
 import InstallPrompt from './components/InstallPrompt';
-import { useLocalStorage, useAsync } from './lib/hooks';
-import { getAlerts, getStats, getEvents } from './lib/api';
+import { useLocalStorage, useSessionState, useAsync } from './lib/hooks';
+import { getAlerts, getStats } from './lib/api';
 import { normalizeSaved } from './lib/format';
 
 // Bottom-right floating tools (force-defrag button, PWA install toast): switched off, code kept.
@@ -33,11 +33,9 @@ function App() {
 
   const [isSearchOpen, setSearchOpen] = useState(false);
   const [isStackOpen, setStackOpen] = useState(false);
-  const [entity, setEntity] = useState(null);
+  const [entity, setEntity] = useSessionState('defrag_feed_entity', null);
 
   const statsQ = useAsync(getStats, []);
-  const topQ = useAsync(() => getEvents({ type: 'signal', days: 2, sort: 'impact', limit: 9 }), []);
-  const heroLabels = topQ.data?.events?.map((e) => e.entities[0] || e.short_tag).filter(Boolean);
   const st = statsQ.data;
   const ticker = st
     ? `${st.events_24h} events today · ${st.signal_24h} high signal · ${st.sources_active}/${st.sources_total} sources live`
@@ -89,7 +87,7 @@ function App() {
           {tab === 'radar' && (
             <RadarView radar={radar} stack={stack} lang={lang} saved={saved} onSave={toggleSave} onOpenStack={() => setStackOpen(true)} onEntity={openEntity} />
           )}
-          {tab === 'graph' && <GraphView stack={stack} labels={heroLabels} onOpenEntity={openEntity} />}
+          {tab === 'graph' && <GraphView lang={lang} saved={saved} onSave={toggleSave} onOpenEntity={openEntity} />}
           {tab === 'trends' && <TrendsView onOpenEntity={openEntity} />}
           {tab === 'ask' && <AskView />}
           {tab === 'saved' && (

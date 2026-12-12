@@ -4,11 +4,27 @@ const http = axios.create({ baseURL: '/api', timeout: 25000 });
 const data = (p) => p.then((r) => r.data);
 const stackParam = (stack) => (stack && stack.length ? stack.join(',') : undefined);
 
-export const getEvents = ({ stack, ...params }) => data(http.get('/events', { params: { ...params, stack: stackParam(stack) } }));
-export const getGraph = (params) => data(http.get('/graph', { params }));
-export const getTrends = (params) => data(http.get('/trends', { params }));
-export const getAlerts = ({ stack, ...params }) => data(http.get('/alerts', { params: { ...params, stack: stackParam(stack) } }));
-export const getStats = () => data(http.get('/stats'));
+/**
+ * GET with a short in-memory cache, so going back to a tab shows its data at once instead of
+ * reloading (the server caches the same queries for 45-120 s anyway). Failed requests are not kept.
+ */
+const cache = new Map();
+const cachedGet = (url, params, ttl = 60_000) => {
+  const key = `${url}?${JSON.stringify(params || {})}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ttl) return hit.promise;
+  const promise = data(http.get(url, { params }));
+  cache.set(key, { at: Date.now(), promise });
+  promise.catch(() => cache.delete(key));
+  return promise;
+};
+
+export const getEvents = ({ stack, ...params }) => cachedGet('/events', { ...params, stack: stackParam(stack) });
+export const getMap = (params) => cachedGet('/map', params, 120_000);
+export const getGraph = (params) => cachedGet('/graph', params);
+export const getTrends = (params) => cachedGet('/trends', params);
+export const getAlerts = ({ stack, ...params }) => cachedGet('/alerts', { ...params, stack: stackParam(stack) });
+export const getStats = () => cachedGet('/stats');
 export const getSources = () => data(http.get('/sources'));
 export const searchArticles = (q) => data(http.get('/articles', { params: { q, type: 'all', days: 30, limit: 20 } }));
 export const askDefrag = (question) => data(http.post('/ask', { question }));

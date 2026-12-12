@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSessionState } from '../lib/hooks';
 import { X } from 'lucide-react';
 import EventCard from './EventCard';
 import TicketCard from './TicketCard';
@@ -21,11 +22,12 @@ const Seg = ({ value, onChange, options }) => (
 const TYPES = ['SECURITY', 'RELEASE', 'OUTAGE', 'DEPRECATION', 'ACQUISITION', 'RESEARCH'];
 
 const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
-  const [type, setType] = useState('signal');
-  const [days, setDays] = useState(2);
-  const [sort, setSort] = useState(stack.length ? 'relevance' : 'impact');
-  const [eventType, setEventType] = useState(null);
-  const [tag, setTag] = useState(null);
+  // filters are kept for the session, so they survive switching tabs and reloading
+  const [type, setType] = useSessionState('defrag_feed_type', 'signal');
+  const [days, setDays] = useSessionState('defrag_feed_days', 2);
+  const [sort, setSort] = useSessionState('defrag_feed_sort', stack.length ? 'relevance' : 'impact');
+  const [eventType, setEventType] = useSessionState('defrag_feed_event_type', null);
+  const [tag, setTag] = useSessionState('defrag_feed_tag', null);
   const [events, setEvents] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -53,7 +55,13 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
   }, [type, days, sort, stackKey, eventType, tag]);
 
   useEffect(() => { load(1); }, [load]);
-  useEffect(() => { setSort(stack.length ? 'relevance' : 'impact'); }, [stack.length]);
+  // switch the sort when the stack is set or cleared, but not on mount (that would undo the kept sort)
+  const stackLen = useRef(stack.length);
+  useEffect(() => {
+    if (stackLen.current === stack.length) return;
+    stackLen.current = stack.length;
+    setSort(stack.length ? 'relevance' : 'impact');
+  }, [stack.length, setSort]);
 
   const shown = entity ? events.filter((e) => e.entities.some((x) => x.toLowerCase() === entity.toLowerCase())) : events;
   const hero = type === 'signal' && !entity && !tag && !eventType && sort === 'impact' ? shown[0] : null;
