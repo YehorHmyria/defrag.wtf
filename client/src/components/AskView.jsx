@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Send } from 'lucide-react';
 import { askDefrag } from '../lib/api';
+import { track } from '../lib/analytics';
 import { useSessionState } from '../lib/hooks';
 
 const EXAMPLES = ['What happened with Kubernetes recently?', 'Any new CVEs affecting Linux?', 'What did OpenAI release?'];
@@ -30,8 +31,12 @@ const AskView = () => {
     setLoading(true);
     setLast({ result: null, error: null });
     try {
-      setLast({ result: await askDefrag(question), error: null });
+      const result = await askDefrag(question);
+      setLast({ result, error: null });
+      // the question text is not sent: it may contain personal details
+      track('ask_submitted', { status: result.refused ? 'refused' : result.sources?.length ? 'answered' : 'no_answer', sources: result.sources?.length || 0, length: question.length });
     } catch (e) {
+      track('ask_submitted', { status: e.response?.status === 503 ? 'quota' : e.response?.status === 429 ? 'rate_limited' : 'error', length: question.length });
       setLast({ result: null, error: e.response?.data?.error || 'Request failed. Try again in a minute.' });
     } finally {
       setLoading(false);

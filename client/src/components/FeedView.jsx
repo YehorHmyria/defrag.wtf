@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSessionState } from '../lib/hooks';
 import { X } from 'lucide-react';
+import { track } from '../lib/analytics';
 import EventCard from './EventCard';
 import TicketCard from './TicketCard';
 import AsciiBackdrop from './AsciiBackdrop';
@@ -26,6 +27,7 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
   const [type, setType] = useSessionState('defrag_feed_type', 'signal');
   const [days, setDays] = useSessionState('defrag_feed_days', 2);
   const [sort, setSort] = useSessionState('defrag_feed_sort', stack.length ? 'relevance' : 'impact');
+  const withTrack = (filter, set) => (value) => { set(value); track('feed_filter_changed', { filter, value }); };
   const [eventType, setEventType] = useSessionState('defrag_feed_event_type', null);
   const [tag, setTag] = useSessionState('defrag_feed_tag', null);
   const [events, setEvents] = useState([]);
@@ -71,11 +73,11 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        <Seg value={type} onChange={setType} options={[['signal', 'SIGNAL'], ['all', 'ALL'], ['trash', 'NOISE']]} />
-        <Seg value={days} onChange={setDays} options={[[1, '24H'], [2, '48H'], [7, '7D']]} />
+        <Seg value={type} onChange={withTrack('type', setType)} options={[['signal', 'SIGNAL'], ['all', 'ALL'], ['trash', 'NOISE']]} />
+        <Seg value={days} onChange={withTrack('days', setDays)} options={[[1, '24H'], [2, '48H'], [7, '7D']]} />
         <label className="flex items-center gap-2 text-xs text-muted">
           SORT
-          <select value={sort} onChange={(e) => setSort(e.target.value)} className="bg-primary border border-base-border text-main px-2 py-1 text-xs">
+          <select value={sort} onChange={(e) => withTrack('sort', setSort)(e.target.value)} className="bg-primary border border-base-border text-main px-2 py-1 text-xs">
             <option value="impact">Impact</option>
             <option value="recent">Newest</option>
             <option value="coverage">Most covered</option>
@@ -86,7 +88,7 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
 
       <div className="flex flex-wrap items-center gap-1.5 mb-6">
         {TYPES.map((t) => (
-          <button key={t} className={`chip ${eventType === t ? 'chip-on' : ''}`} onClick={() => setEventType(eventType === t ? null : t)}>
+          <button key={t} className={`chip ${eventType === t ? 'chip-on' : ''}`} onClick={() => withTrack('event_type', setEventType)(eventType === t ? null : t)}>
             {TYPE_LABELS[t]}
           </button>
         ))}
@@ -119,12 +121,12 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
                     The highest-impact event of the last {days === 1 ? '24 hours' : `${days} days`}, merged from every source that covered it.
                   </p>
                 </div>
-                <TicketCard event={hero} lang={lang} isSaved={isSaved(hero)} onSave={onSave} onEntity={setEntity} />
+                <TicketCard event={hero} lang={lang} isSaved={isSaved(hero)} onSave={onSave} />
               </div>
             </section>
           )}
           {rest.map((e) => (
-            <EventCard key={e.id} event={e} lang={lang} isSaved={isSaved(e)} onSave={onSave} onEntity={setEntity} onTag={setTag} />
+            <EventCard key={e.id} event={e} lang={lang} isSaved={isSaved(e)} onSave={onSave} onTag={setTag} />
           ))}
           {events.length < total && (
             <div className="text-center pt-2">

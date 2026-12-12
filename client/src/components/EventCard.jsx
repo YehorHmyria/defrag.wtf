@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { ExternalLink, ChevronDown, Bookmark, BookmarkCheck, ShieldAlert } from 'lucide-react';
 import ImpactMeter from './ImpactMeter';
+import Link from './Link';
 import CredibilityBadge from './CredibilityBadge';
 import { timeAgo, gap, bullets, TYPE_LABELS, hotTypes } from '../lib/format';
+import { eventPath, companyPath, hasEventPage } from '../lib/slug';
 
 const BREAKDOWN_LABELS = {
   base: 'Event type base', technical_detail: 'Technical detail', audience: 'Audience size',
   confirmed: 'Official / confirmed', cve: 'CVE referenced', version: 'Version mentioned', hype: 'Hype language',
 };
 
-const Breakdown = ({ b }) => (
+export const Breakdown = ({ b }) => (
   <div className="mt-3 border border-dashed border-base-border p-3 text-xs space-y-1 animate-[fadeIn_0.15s_ease-out]">
     <div className="text-muted tracking-widest mb-1">WHY {b.total}? ({b.type})</div>
     {Object.entries(BREAKDOWN_LABELS).map(([k, label]) =>
@@ -23,7 +25,7 @@ const Breakdown = ({ b }) => (
   </div>
 );
 
-const EventCard = ({ event, lang = 'en', isHero = false, isSaved, onSave, onEntity, onTag }) => {
+const EventCard = ({ event, lang = 'en', isHero = false, isSaved, onSave, onTag }) => {
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState(false);
   const useUk = lang === 'uk' && event.title_uk;
@@ -58,7 +60,9 @@ const EventCard = ({ event, lang = 'en', isHero = false, isSaved, onSave, onEnti
 
         {/* title */}
         <h3 className={`font-heading leading-[1.1] text-main mb-3 ${isHero ? 'text-4xl md:text-5xl' : 'text-2xl'}`}>
-          <a href={first.url} target="_blank" rel="noopener noreferrer" className="hover:text-accent transition-colors">{title}</a>
+          {hasEventPage(event)
+            ? <Link to={eventPath(event)} className="hover:text-accent transition-colors">{title}</Link>
+            : <a href={first.url} target="_blank" rel="noopener noreferrer" className="hover:text-accent transition-colors">{title}</a>}
         </h3>
 
         {/* facts */}
@@ -75,7 +79,7 @@ const EventCard = ({ event, lang = 'en', isHero = false, isSaved, onSave, onEnti
               <span key={m} className="chip chip-on" title="In your stack">★ {m}</span>
             ))}
             {event.entities.filter((e) => !event.matched?.includes(e.toLowerCase())).map((e) => (
-              <button key={e} className="chip" onClick={() => onEntity?.(e)} title="Filter by entity">{e}</button>
+              <Link key={e} to={companyPath(e)} className="chip" title={`${e}: all news`}>{e}</Link>
             ))}
           </div>
         )}

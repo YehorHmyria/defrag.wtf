@@ -2,7 +2,7 @@ import EventCard from './EventCard';
 import LoadingState from './LoadingState';
 import { Radar } from 'lucide-react';
 
-const RadarView = ({ radar, stack, lang, saved, onSave, onOpenStack, onEntity }) => {
+const RadarView = ({ radar, stack, lang, saved, onSave, onOpenStack }) => {
   const { data, loading, error } = radar;
 
   if (!stack.length) {
@@ -36,7 +36,7 @@ const RadarView = ({ radar, stack, lang, saved, onSave, onOpenStack, onEntity })
       ) : (
         <div className="space-y-4">
           {alerts.map((e) => (
-            <EventCard key={e.id} event={e} lang={lang} isSaved={saved.some((s) => s.id === e.id)} onSave={onSave} onEntity={onEntity} />
+            <EventCard key={e.id} event={e} lang={lang} isSaved={saved.some((s) => s.id === e.id)} onSave={onSave} />
           ))}
         </div>
       )}

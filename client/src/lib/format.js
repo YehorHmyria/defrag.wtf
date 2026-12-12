@@ -19,6 +19,8 @@ export const TYPE_LABELS = {
   FUNDING: 'Funding', RUMOR: 'Rumor', TUTORIAL: 'Tutorial', OPINION: 'Opinion', OTHER: 'Other',
 };
 
+export const KIND_LABELS = { COMPANY: 'Company', PRODUCT: 'Product', TECH: 'Technology', PERSON: 'Person' };
+
 export const hotTypes = new Set(['SECURITY', 'OUTAGE', 'DEPRECATION']);
 
 export const bullets = (text) =>

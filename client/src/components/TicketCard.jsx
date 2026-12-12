@@ -1,9 +1,11 @@
 import { ExternalLink, Bookmark, BookmarkCheck } from 'lucide-react';
 import CredibilityBadge from './CredibilityBadge';
+import Link from './Link';
+import { eventPath, companyPath, hasEventPage } from '../lib/slug';
 import { timeAgo, bullets, TYPE_LABELS } from '../lib/format';
 
 /** "Ticket" card for the top event: notches + dashed divider (Knowledge Hub card). Sits on a dark band. */
-const TicketCard = ({ event, index = 1, lang, isSaved, onSave, onEntity }) => {
+const TicketCard = ({ event, index = 1, lang, isSaved, onSave }) => {
   const useUk = lang === 'uk' && event.title_uk;
   const title = useUk ? event.title_uk : event.title;
   const summary = bullets(lang === 'uk' && event.summary_uk ? event.summary_uk : event.summary);
@@ -18,7 +20,9 @@ const TicketCard = ({ event, index = 1, lang, isSaved, onSave, onEntity }) => {
           <span>{timeAgo(event.first_seen)} · {event.article_count} source{event.article_count > 1 ? 's' : ''}</span>
         </div>
         <h3 className="font-heading text-3xl sm:text-4xl lg:text-5xl leading-[1.05] text-main">
-          <a href={first.url} target="_blank" rel="noopener noreferrer" className="hover:text-accent transition-colors">{title}</a>
+          {hasEventPage(event)
+            ? <Link to={eventPath(event)} className="hover:text-accent transition-colors">{title}</Link>
+            : <a href={first.url} target="_blank" rel="noopener noreferrer" className="hover:text-accent transition-colors">{title}</a>}
         </h3>
       </div>
 
@@ -32,7 +36,7 @@ const TicketCard = ({ event, index = 1, lang, isSaved, onSave, onEntity }) => {
             <CredibilityBadge credibility={event.credibility} />
             {event.articles.some((a) => a.meta?.mock) && <span className="chip border-dashed" title="Demo data, not real news">DEMO</span>}
             {event.entities.slice(0, 3).map((e) => (
-              <button key={e} className="chip" onClick={() => onEntity?.(e)}>{e}</button>
+              <Link key={e} to={companyPath(e)} className="chip">{e}</Link>
             ))}
           </div>
           <ul className="space-y-2 text-[15px] leading-snug text-muted">

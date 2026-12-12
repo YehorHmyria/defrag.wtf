@@ -3,7 +3,10 @@ import { X, ArrowUpRight, ArrowDown } from 'lucide-react';
 import LoadingState from './LoadingState';
 import EventMap from './EventMap';
 import EventCard from './EventCard';
+import Link from './Link';
+import { companyPath } from '../lib/slug';
 import { getMap } from '../lib/api';
+import { track } from '../lib/analytics';
 import { useAsync, useSessionState } from '../lib/hooks';
 
 const RANGES = [[1, '24H'], [2, '48H'], [7, '7D']];
@@ -39,7 +42,10 @@ const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
   const valid = data && selected && (selected.type === 'hub' ? hubs.has(selected.id) : data.events.some((e) => e.id === selected.id));
   const sel = valid ? selected : null;
 
-  const onSelect = useCallback((next) => setSelected(next), [setSelected]);
+  const onSelect = useCallback((next) => {
+    if (next) track('graph_selected', { kind: next.type, id: next.id });
+    setSelected(next);
+  }, [setSelected]);
   const onViewChange = useCallback((v) => writeView({ ...v, days }), [days]);
   const kept = readView();
   const onPlayed = useCallback(() => setPlayed(true), [setPlayed]);
@@ -119,9 +125,14 @@ const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
               </div>
               <div className="flex gap-2">
                 {hub && (
-                  <button className="chip" onClick={() => onOpenEntity(hub.name)}>
-                    All in feed <ArrowUpRight size={12} />
-                  </button>
+                  <>
+                    <Link className="chip" to={companyPath(hub.name)}>
+                      {hub.name} page <ArrowUpRight size={12} />
+                    </Link>
+                    <button className="chip" onClick={() => onOpenEntity(hub.name)}>
+                      All in feed <ArrowUpRight size={12} />
+                    </button>
+                  </>
                 )}
                 <button className="chip" onClick={() => setSelected(null)} aria-label="Clear selection">
                   Clear <X size={12} />
@@ -130,12 +141,7 @@ const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
             </div>
             <div className="space-y-4">
               {list.map((e) => (
-                <EventCard key={e.id} event={e} lang={lang} isSaved={isSaved(e)} onSave={onSave}
-                  onEntity={(name) => {
-                    const id = String(name).toLowerCase();
-                    if (hubs.has(id)) setSelected({ type: 'hub', id });
-                    else onOpenEntity(name);
-                  }} />
+                <EventCard key={e.id} event={e} lang={lang} isSaved={isSaved(e)} onSave={onSave} />
               ))}
             </div>
           </>

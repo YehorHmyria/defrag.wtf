@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'react';
+
+/**
+ * Tiny path router for the page URLs (the home tabs stay on the hash):
+ *   /event/<uuid>[/<slug>]   one event
+ *   /company/<slug>          a company or technology
+ *   /companies               the ranking
+ */
+export function parseRoute(pathname) {
+  const p = pathname.replace(/\/+$/, '') || '/';
+  let m = p.match(/^\/event\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/[^/]*)?$/i);
+  if (m) return { name: 'event', id: m[1].toLowerCase() };
+  m = p.match(/^\/company\/([^/]+)$/);
+  if (m) return { name: 'company', slug: decodeURIComponent(m[1]).toLowerCase() };
+  if (p === '/companies') return { name: 'companies' };
+  return { name: 'home' };
+}
+
+const listeners = new Set();
+
+/** Go to a path inside the app (history entry + scroll to top). */
+export function navigate(to) {
+  const here = window.location.pathname + window.location.search + window.location.hash;
+  if (to !== here) window.history.pushState(null, '', to);
+  listeners.forEach((fn) => fn());
+  window.scrollTo(0, 0);
+}
+
+export function useRoute() {
+  const [route, setRoute] = useState(() => parseRoute(window.location.pathname));
+  useEffect(() => {
+    const update = () => setRoute(parseRoute(window.location.pathname));
+    listeners.add(update);
+    window.addEventListener('popstate', update);
+    return () => {
+      listeners.delete(update);
+      window.removeEventListener('popstate', update);
+    };
+  }, []);
+  return route;
+}

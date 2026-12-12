@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Header from './components/Header';
 import StatsStrip from './components/StatsStrip';
 import FeedView from './components/FeedView';
@@ -13,6 +13,11 @@ import Hero from './components/Hero';
 import Splash from './components/Splash';
 import DefragButton from './components/DefragButton';
 import InstallPrompt from './components/InstallPrompt';
+import EventPage from './components/pages/EventPage';
+import CompanyPage from './components/pages/CompanyPage';
+import CompaniesPage from './components/pages/CompaniesPage';
+import { useRoute, navigate } from './lib/router';
+import { track } from './lib/analytics';
 import { useLocalStorage, useSessionState, useAsync } from './lib/hooks';
 import { getAlerts, getStats } from './lib/api';
 import { normalizeSaved } from './lib/format';
@@ -21,8 +26,11 @@ import { normalizeSaved } from './lib/format';
 const SHOW_FLOATING_TOOLS = false;
 
 function App() {
-  // The splash (scribble -> ring -> ASCII wipe) plays on every page load, but never with reduced motion.
-  const [splash, setSplash] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const route = useRoute();
+  const onPage = route.name !== 'home';
+  // The splash (scribble -> ring -> ASCII wipe) plays when the home page loads, never on a shared page
+  // link and never with reduced motion.
+  const [splash, setSplash] = useState(() => !onPage && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const endSplash = useCallback(() => setSplash(false), []);
 
   const [tab, setTab] = useState(() => (window.location.hash.slice(1) || 'feed'));
@@ -36,13 +44,21 @@ function App() {
   const [entity, setEntity] = useSessionState('defrag_feed_entity', null);
 
   const statsQ = useAsync(getStats, []);
-  const st = statsQ.data;
-  const ticker = st
-    ? `${st.events_24h} events today · ${st.signal_24h} high signal · ${st.sources_active}/${st.sources_total} sources live`
-    : 'Signal over noise · events, not articles';
   const radar = useAsync(() => (stack.length ? getAlerts({ stack }) : Promise.resolve({ alerts: [] })), [stack.join(',')]);
 
-  useEffect(() => { window.location.hash = tab === 'feed' ? '' : tab; }, [tab]);
+  // home tabs live in the hash (/#graph); replaceState keeps "back" for leaving pages, not for tab clicks
+  useEffect(() => {
+    if (onPage) return;
+    const want = tab === 'feed' ? '/' : `/#${tab}`;
+    if (window.location.pathname + window.location.hash !== want) window.history.replaceState(null, '', want);
+    track('tab_viewed', { tab });
+  }, [tab, onPage]);
+
+  const stackSeen = useRef(false);
+  useEffect(() => {
+    if (!stackSeen.current) { stackSeen.current = true; return; }
+    track('stack_updated', { count: stack.length, stack: stack.slice(0, 30) });
+  }, [stack]);
   useEffect(() => {
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setSearchOpen((o) => !o); }
@@ -52,24 +68,36 @@ function App() {
   }, []);
 
   const toggleSave = useCallback((event) => {
+    track('save_toggled', { event_id: event.id, saved: !saved.some((s) => s.id === event.id) });
     setSaved((prev) => {
       const list = prev.map(normalizeSaved);
       return list.some((s) => s.id === event.id) ? list.filter((s) => s.id !== event.id) : [event, ...list];
     });
-  }, [setSaved]);
+  }, [setSaved, saved]);
 
-  const openEntity = (name) => { setEntity(name); setTab('feed'); };
+  /** Header links: home tabs switch in place (leaving a page first); "companies" is a page. */
+  const goTab = (id) => {
+    if (id === 'companies') return navigate('/companies');
+    setTab(id);
+    if (onPage) navigate(id === 'feed' ? '/' : `/#${id}`);
+  };
+  const openEntity = (name) => {
+    setEntity(name);
+    setTab('feed');
+    if (onPage) navigate('/');
+  };
+  const activeTab = route.name === 'home' ? tab : route.name === 'event' ? null : 'companies';
 
   return (
     <div className="min-h-screen font-mono selection:bg-accent selection:text-black pb-24">
       {splash && <Splash onDone={endSplash} />}
       <Header
-          tab={tab} setTab={setTab} lang={lang} setLang={setLang}
+          tab={activeTab} setTab={goTab} lang={lang} setLang={(l) => { setLang(l); track('lang_switched', { lang: l }); }}
           onOpenSearch={() => setSearchOpen(true)} onOpenStack={() => setStackOpen(true)}
-          stackCount={stack.length} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} ticker={ticker}
+          stackCount={stack.length} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0}
       />
 
-      {tab === 'feed' && (
+      {!onPage && tab === 'feed' && (
         <Hero
           stats={statsQ.data}
           onEnter={() => document.getElementById('feed-start')?.scrollIntoView({ behavior: 'smooth' })}
@@ -78,24 +106,29 @@ function App() {
 
       <div className="container mx-auto px-4 max-w-6xl">
         <main className="mt-8" id="feed-start">
-          {tab === 'feed' && (
+          {route.name === 'event' && <EventPage key={route.id} id={route.id} lang={lang} saved={saved} onSave={toggleSave} />}
+          {route.name === 'company' && (
+            <CompanyPage key={route.slug} slug={route.slug} lang={lang} saved={saved} onSave={toggleSave} onShowInFeed={openEntity} />
+          )}
+          {route.name === 'companies' && <CompaniesPage />}
+          {!onPage && tab === 'feed' && (
             <>
               <StatsStrip stats={statsQ.data} />
               <FeedView stack={stack} lang={lang} saved={saved} onSave={toggleSave} entity={entity} setEntity={setEntity} />
             </>
           )}
-          {tab === 'radar' && (
-            <RadarView radar={radar} stack={stack} lang={lang} saved={saved} onSave={toggleSave} onOpenStack={() => setStackOpen(true)} onEntity={openEntity} />
+          {!onPage && tab === 'radar' && (
+            <RadarView radar={radar} stack={stack} lang={lang} saved={saved} onSave={toggleSave} onOpenStack={() => setStackOpen(true)} />
           )}
-          {tab === 'graph' && <GraphView lang={lang} saved={saved} onSave={toggleSave} onOpenEntity={openEntity} />}
-          {tab === 'trends' && <TrendsView onOpenEntity={openEntity} />}
-          {tab === 'ask' && <AskView />}
-          {tab === 'saved' && (
+          {!onPage && tab === 'graph' && <GraphView lang={lang} saved={saved} onSave={toggleSave} onOpenEntity={openEntity} />}
+          {!onPage && tab === 'trends' && <TrendsView />}
+          {!onPage && tab === 'ask' && <AskView />}
+          {!onPage && tab === 'saved' && (
             saved.length === 0 ? (
               <div className="text-center py-24 text-muted border border-dashed border-base-border">Nothing saved yet. Use “save” on any event.</div>
             ) : (
               <div className="space-y-4">
-                {saved.map((e) => <EventCard key={e.id} event={e} lang={lang} isSaved onSave={toggleSave} onEntity={openEntity} />)}
+                {saved.map((e) => <EventCard key={e.id} event={e} lang={lang} isSaved onSave={toggleSave} />)}
               </div>
             )
           )}

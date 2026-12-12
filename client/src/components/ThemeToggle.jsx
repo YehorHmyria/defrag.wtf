@@ -38,11 +38,12 @@ const ThemeToggle = () => {
   };
 
   return (
-    <button 
+    <button
       onClick={cycleTheme}
-      className="chip bg-primary/85 backdrop-blur select-none"
+      className="chip whitespace-nowrap select-none"
+      title="Switch theme"
     >
-      THEME · {THEMES[currentThemeIndex].label}
+      <span className="hidden sm:inline">THEME · </span>{THEMES[currentThemeIndex].label}
     </button>
   );
 };

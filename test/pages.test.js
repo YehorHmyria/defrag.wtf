@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { slugify } from "../server/slug.js";
+import { slugify as clientSlugify } from "../client/src/lib/slug.js";
+import { indexEntities, rankEntities, entityPage, relatedEvents } from "../server/entities.js";
+import { withMeta, describe } from "../server/meta.js";
+
+const NAMES = ["OpenAI", "C++", "C#", ".NET", "Node.js", "Google Cloud", "Café Labs", "Київстар", "  GitHub  "];
+
+test("slug: readable, keeps C++ and C# apart, same on server and client", () => {
+  assert.equal(slugify("OpenAI"), "openai");
+  assert.equal(slugify("C++"), "c-plus-plus");
+  assert.equal(slugify("C#"), "c-sharp");
+  assert.equal(slugify("Node.js"), "node-js");
+  assert.equal(slugify("Café Labs"), "cafe-labs");
+  assert.ok(slugify("Київстар").length > 0);
+  for (const n of NAMES) assert.equal(clientSlugify(n), slugify(n), n);
+});
+
+const art = (id, event_id, impact, published_at, entities, event_type = "RELEASE") => ({ id, event_id, impact_score: impact, published_at, entities, event_type });
+const ev = (id, entities, max_impact, first_seen, last_seen = first_seen, event_type = "RELEASE") => ({ id, entities, max_impact, first_seen, last_seen, event_type });
+
+const NOW = Date.parse("2026-12-12T12:00:00Z");
+const articles = [
+  art("a1", "e1", 90, "2026-12-12T08:00:00Z", [{ name: "OpenAI", type: "COMPANY" }, { name: "GPT-6", type: "PRODUCT" }], "SECURITY"),
+  art("a2", "e1", 80, "2026-12-12T09:00:00Z", [{ name: "openai", type: "COMPANY" }]),
+  art("a3", "e2", 60, "2026-12-11T10:00:00Z", [{ name: "OpenAI", type: "COMPANY" }, { name: "Microsoft", type: "COMPANY" }]),
+  art("a4", "e3", 70, "2026-12-10T10:00:00Z", [{ name: "Microsoft", type: "COMPANY" }]),
+];
+const events = [
+  ev("e1", ["OpenAI", "GPT-6"], 90, "2026-12-12T08:00:00Z", "2026-12-12T09:00:00Z", "SECURITY"),
+  ev("e2", ["OpenAI", "Microsoft"], 60, "2026-12-11T10:00:00Z"),
+  ev("e3", ["Microsoft"], 70, "2026-12-10T10:00:00Z"),
+];
+
+test("entities: spellings merge by slug, counted per event, ranked", () => {
+  const openai = indexEntities(articles).find((e) => e.slug === "openai");
+  assert.equal(openai.name, "OpenAI");
+  assert.equal(openai.count, 2);
+  assert.equal(openai.impact, 90);
+  const ranked = rankEntities(articles, { limit: 2 });
+  // equal counts: the higher peak impact (OpenAI 90 vs Microsoft 70) goes first
+  assert.deepEqual(ranked.map((e) => [e.rank, e.slug, e.count]), [[1, "openai", 2], [2, "microsoft", 2]]);
+  assert.deepEqual(rankEntities(articles, { type: "PRODUCT" }).map((e) => e.slug), ["gpt-6"]);
+});
+
+test("entity page: activity per day, focus areas, related entities, newest events first", () => {
+  const page = entityPage(articles, events, "openai", { days: 3, now: NOW });
+  assert.equal(page.name, "OpenAI");
+  assert.deepEqual(page.activity, [{ day: "2026-12-10", count: 0 }, { day: "2026-12-11", count: 1 }, { day: "2026-12-12", count: 1 }]);
+  assert.deepEqual(page.types, [{ type: "SECURITY", count: 1 }, { type: "RELEASE", count: 1 }]);
+  assert.deepEqual(page.related.map((r) => r.slug).sort(), ["gpt-6", "microsoft"]);
+  assert.deepEqual(page.events.map((e) => e.id), ["e1", "e2"]);
+  assert.equal(page.first_seen, "2026-12-11T10:00:00Z");
+  assert.equal(entityPage(articles, events, "nobody", { days: 3, now: NOW }), null);
+});
+
+test("related events share entities, most shared first", () => {
+  assert.deepEqual(relatedEvents(events, events[1]).map((e) => e.id), ["e1", "e3"]);
+  assert.deepEqual(relatedEvents(events, ev("x", ["Nobody"], 10, "2026-12-12T00:00:00Z")), []);
+});
+
+test("meta: tags replace the title and are escaped; descriptions are cut at a word", () => {
+  const html = withMeta("<head><title>DEFRAG</title></head>", { title: 'A "quoted" <title>', description: "x & y", url: "https://defrag.wtf/e/1", type: "article" });
+  assert.ok(html.includes("<title>A &quot;quoted&quot; &lt;title&gt;</title>"));
+  assert.ok(html.includes('content="x &amp; y"'));
+  assert.ok(html.includes('property="og:type" content="article"'));
+  assert.ok(!html.includes("DEFRAG"));
+  assert.equal(describe("• First fact.\n• Second fact."), "First fact. Second fact.");
+  const long = describe(`• ${"word ".repeat(80)}`, 200);
+  assert.ok(long.length <= 201 && long.endsWith("…"));
+});

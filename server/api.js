@@ -8,6 +8,7 @@ import { answerFromContext } from "./ai.js";
 import { runDefragProcess, runState } from "./pipeline.js";
 import { buildEventMap } from "./eventmap.js";
 import { checkQuestion, isGrounded, createDailyQuota, REFUSAL, SERVICE_ANSWER } from "./askguard.js";
+import { entityPage, rankEntities, relatedEvents } from "./entities.js";
 
 export const router = express.Router();
 
@@ -229,6 +230,66 @@ router.get("/api/map", guard(async (req, res) => {
     return { days, ...buildEventMap(groupEvents(articles), articles, { hubs, perHub: 16 }) };
   })();
   res.json(data);
+}));
+
+// ---- event and entity pages ------------------------------------------------
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const entityWindow = (days) => cached(`entwin:${days}`, 60_000, () => fetchWindow(days * 24, 2000))();
+
+/** One event by id (all its articles, any age), or null. Also used by server.js for link previews. */
+export async function loadEvent(id) {
+  const key = String(id || "").toLowerCase();
+  if (!UUID.test(key)) return null;
+  return cached(`event:${key}`, 60_000, async () => {
+    // articles of a clustered event share event_id; very old ones have no event_id and stand alone
+    const { data, error } = await supabase
+      .from("defrag_articles")
+      .select(COLS)
+      .or(`event_id.eq.${key},and(id.eq.${key},event_id.is.null)`)
+      .limit(200);
+    if (error) throw new Error(error.message);
+    return data?.length ? groupEvents(data)[0] : null;
+  })();
+}
+
+/** Company / technology page data for the last `days`, or null. Also used for link previews. */
+export async function loadEntity(slug, days = 30) {
+  const s = String(slug || "").toLowerCase().slice(0, 80);
+  const articles = await entityWindow(days);
+  return cached(`entity:${s}:${days}`, 120_000, async () => entityPage(articles, groupEvents(articles), s, { days }))();
+}
+
+/** Pages for sitemap.xml: events and entities of the last 30 days. */
+export async function sitemapData() {
+  const articles = await entityWindow(30);
+  return cached("sitemap", 600_000, async () => ({
+    events: groupEvents(articles).map((e) => ({ id: e.id, title: e.title, last_seen: e.last_seen })),
+    entities: rankEntities(articles, { limit: 300 }).map((e) => ({ slug: e.slug, last_seen: e.last_seen })),
+  }))();
+}
+
+router.get("/api/event/:id", guard(async (req, res) => {
+  const event = await loadEvent(req.params.id);
+  if (!event) return res.status(404).json({ error: "Event not found" });
+  const recent = await cached("win:7", 45_000, () => fetchWindow(7 * 24))();
+  res.json({ event, related: relatedEvents(groupEvents(recent), event) });
+}));
+
+router.get("/api/entity/:slug", guard(async (req, res) => {
+  const days = clampInt(req.query.days, 30, 7, 60);
+  const page = await loadEntity(req.params.slug, days);
+  if (!page) return res.status(404).json({ error: "Not mentioned in this period" });
+  res.json(page);
+}));
+
+/** Companies and technologies ranked by the number of events that mention them. */
+router.get("/api/entities", guard(async (req, res) => {
+  const days = clampInt(req.query.days, 30, 7, 60);
+  const limit = clampInt(req.query.limit, 100, 10, 300);
+  const type = req.query.type ? String(req.query.type).toUpperCase() : undefined;
+  const articles = await entityWindow(days);
+  const list = await cached(`entities:${days}:${limit}:${type || ""}`, 120_000, async () => rankEntities(articles, { limit, type }))();
+  res.json({ days, entities: list });
 }));
 
 /** Per-day event counts for the hottest entities. */

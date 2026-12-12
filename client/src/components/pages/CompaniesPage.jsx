@@ -1,0 +1,93 @@
+import { useMemo } from 'react';
+import { Search } from 'lucide-react';
+import Link from '../Link';
+import LoadingState from '../LoadingState';
+import { PageCrumbs, RangeToggle } from './parts';
+import { getEntities } from '../../lib/api';
+import { useAsync, usePageTitle, useSessionState } from '../../lib/hooks';
+import { timeAgo, KIND_LABELS } from '../../lib/format';
+
+const KINDS = [['', 'All'], ['COMPANY', 'Companies'], ['PRODUCT', 'Products'], ['TECH', 'Technologies'], ['PERSON', 'People']];
+
+/** /companies: companies and technologies ranked by the number of events that mention them. */
+const CompaniesPage = () => {
+  const [days, setDays] = useSessionState('defrag_companies_days', 30);
+  const [kind, setKind] = useSessionState('defrag_companies_kind', '');
+  const [q, setQ] = useSessionState('defrag_companies_q', '');
+  const { data, loading, error } = useAsync(() => getEntities({ days, limit: 200, type: kind || undefined }), [days, kind]);
+  usePageTitle('Companies and technologies | Defrag');
+
+  const list = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const all = data?.entities || [];
+    return needle ? all.filter((e) => e.name.toLowerCase().includes(needle)) : all;
+  }, [data, q]);
+  const top = list[0]?.count || 1;
+
+  return (
+    <div>
+      <PageCrumbs items={[{ to: '/', label: 'Feed' }, { label: 'Companies' }]} />
+      <header className="mb-6">
+        <h1 className="font-heading text-4xl leading-none text-main md:text-6xl">Companies</h1>
+        <p className="mt-3 max-w-xl text-sm text-muted">
+          Who is in the tech news right now: companies, products and technologies ranked by how many events mention them.
+        </p>
+      </header>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Kind">
+          {KINDS.map(([id, label]) => (
+            <button key={id || 'all'} className={`chip ${kind === id ? 'chip-on' : ''}`} aria-pressed={kind === id} onClick={() => setKind(id)}>{label}</button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <label className="flex h-8 items-center gap-2 border border-base-border bg-secondary px-2.5 text-xs text-muted focus-within:border-accent">
+            <Search size={13} aria-hidden="true" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a name" aria-label="Find a name"
+              className="w-36 bg-transparent text-main outline-none placeholder:text-muted" />
+          </label>
+          <RangeToggle days={days} setDays={setDays} />
+        </div>
+      </div>
+
+      {loading ? (
+        <LoadingState rows={3} />
+      ) : error ? (
+        <div className="border border-dashed border-base-border py-16 text-center text-sm text-muted">Could not load the ranking. Reload the page to try again.</div>
+      ) : list.length === 0 ? (
+        <div className="border border-dashed border-base-border py-16 text-center text-sm text-muted">{q ? `Nothing matches “${q}”.` : 'No mentions in this period.'}</div>
+      ) : (
+        <div className="border border-base-border">
+          <div className="hidden grid-cols-[3rem_minmax(0,1fr)_7rem_minmax(0,12rem)_5rem_6rem] gap-3 border-b border-base-border px-4 py-2 text-[10px] uppercase text-muted md:grid" style={{ letterSpacing: '0.14em' }}>
+            <span>#</span><span>Name</span><span>Kind</span><span>Events</span><span className="text-right">Peak</span><span className="text-right">Last</span>
+          </div>
+          <ol>
+            {list.map((e) => (
+              <li key={e.slug} className="border-b border-base-border last:border-b-0">
+                <Link to={`/company/${e.slug}`}
+                  className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 transition-colors hover:bg-secondary md:grid-cols-[3rem_minmax(0,1fr)_7rem_minmax(0,12rem)_5rem_6rem]">
+                  <span className="font-heading text-lg leading-none text-muted">{e.rank}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-main">{e.name}</span>
+                    <span className="text-[11px] text-muted md:hidden">{KIND_LABELS[e.type] || e.type} · peak {e.impact} · {timeAgo(e.last_seen)}</span>
+                  </span>
+                  <span className="hidden text-xs text-muted md:block">{KIND_LABELS[e.type] || e.type}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="hidden h-1.5 flex-1 bg-base-border md:block" aria-hidden="true">
+                      <span className="block h-full bg-accent" style={{ width: `${(e.count / top) * 100}%` }} />
+                    </span>
+                    <span className="w-8 text-right font-heading text-lg leading-none text-main">{e.count}</span>
+                  </span>
+                  <span className={`hidden text-right text-sm md:block ${e.impact >= 85 ? 'text-hot' : 'text-main'}`}>{e.impact}</span>
+                  <span className="hidden text-right text-xs text-muted md:block">{timeAgo(e.last_seen)}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default CompaniesPage;

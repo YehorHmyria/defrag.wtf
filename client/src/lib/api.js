@@ -21,6 +21,9 @@ const cachedGet = (url, params, ttl = 60_000) => {
 
 export const getEvents = ({ stack, ...params }) => cachedGet('/events', { ...params, stack: stackParam(stack) });
 export const getMap = (params) => cachedGet('/map', params, 120_000);
+export const getEvent = (id) => cachedGet(`/event/${encodeURIComponent(id)}`);
+export const getEntity = (slug, days = 30) => cachedGet(`/entity/${encodeURIComponent(slug)}`, { days }, 120_000);
+export const getEntities = (params) => cachedGet('/entities', params, 120_000);
 export const getGraph = (params) => cachedGet('/graph', params);
 export const getTrends = (params) => cachedGet('/trends', params);
 export const getAlerts = ({ stack, ...params }) => cachedGet('/alerts', { ...params, stack: stackParam(stack) });

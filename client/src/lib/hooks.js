@@ -48,3 +48,13 @@ export function useAsync(fn, deps) {
   useEffect(() => load(), [load]);
   return { ...state, reload: load };
 }
+
+/** Browser tab title while a page is shown; the previous title comes back on leave. */
+export function usePageTitle(title) {
+  useEffect(() => {
+    if (!title) return undefined;
+    const prev = document.title;
+    document.title = title;
+    return () => { document.title = prev; };
+  }, [title]);
+}

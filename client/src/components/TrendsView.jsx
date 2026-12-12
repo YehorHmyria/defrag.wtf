@@ -1,4 +1,6 @@
 import LoadingState from './LoadingState';
+import Link from './Link';
+import { companyPath } from '../lib/slug';
 import { getTrends } from '../lib/api';
 import { useAsync, useSessionState } from '../lib/hooks';
 import { TYPE_LABELS } from '../lib/format';
@@ -16,7 +18,7 @@ const Spark = ({ counts, w = 260, h = 36 }) => {
   );
 };
 
-const TrendsView = ({ onOpenEntity }) => {
+const TrendsView = () => {
   const [days, setDays] = useSessionState('defrag_trends_days', 14);
   const { data, loading, error } = useAsync(() => getTrends({ days }), [days]);
 
@@ -47,7 +49,7 @@ const TrendsView = ({ onOpenEntity }) => {
             <ul className="divide-y divide-base-border border border-base-border">
               {data.series.map((s) => (
                 <li key={s.name} className="grid grid-cols-[110px_1fr_36px] items-center gap-3 px-3 py-2">
-                  <button className="text-left truncate hover:text-accent text-sm" onClick={() => onOpenEntity(s.name)} title={s.type}>{s.name}</button>
+                  <Link to={companyPath(s.name)} className="truncate text-sm hover:text-accent" title={`${s.name}: all news`}>{s.name}</Link>
                   <Spark counts={s.counts} />
                   <span className="text-right font-heading text-xl text-accent">{s.total}</span>
                 </li>
