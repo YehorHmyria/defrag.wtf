@@ -15,6 +15,8 @@ export const config = {
 
   // llama-3.1-8b-instant was shut down on Groq (free/dev tier) on 2026-08-16.
   groqModel: env.GROQ_MODEL || "openai/gpt-oss-20b",
+  // Picks descriptions (English + Ukrainian): a stronger model with its own daily limit on Groq.
+  picksModel: env.PICKS_MODEL || "openai/gpt-oss-120b",
   // Ukrainian title/summary doubles the output tokens; can be switched off.
   enableUk: env.ENABLE_UK !== "false",
 
