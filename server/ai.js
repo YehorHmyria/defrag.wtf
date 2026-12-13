@@ -210,7 +210,7 @@ export async function describePicks(items, model = config.picksModel) {
             "- SKIP: personal stories, fiction, celebrations, ads, plain news or opinion with nothing to use or learn.\n" +
             "- what: one plain sentence, max 160 characters: what it is and what it is good for. No hype words, no \"game-changer\". Keep names in English.\n" +
             "- what_uk: the same meaning written as natural, grammatical Ukrainian by a Ukrainian tech editor, not a word-for-word translation. " +
-            "Check gender, number and case agreement (\"велика мовна модель\", not \"великий мовний модель\"). " +
+            "Check gender, number and case agreement. \"Модель\" is feminine: \"велика мультимодальна модель\", \"відкрита модель\", \"модель, яка\" (never \"великий модель\", \"модель, який\"). " +
             "Keep product, library and company names in English; use established Ukrainian terms in Cyrillic (ендпоінт, фреймворк, плагін, модель); " +
             "no Russian words, no Latin-Cyrillic mixes inside one word.\n" +
             "- stack_tags: up to 4 lowercase technologies it is about (e.g. python, react, postgresql, llm). Empty for SKIP.\n" +
@@ -240,6 +240,16 @@ export async function describePicks(items, model = config.picksModel) {
   return normalizePickDescriptions(JSON.parse(text), items.length);
 }
 
+/**
+ * The models keep putting adjectives before "модель" in the masculine ("відкритий модель").
+ * Pure: turns up to two masculine adjectives right before "модель" feminine (-ий → -а, -ій → -я).
+ */
+export function fixUkAgreement(text) {
+  const fem = (w) => w.replace(/ий$/, "а").replace(/ій$/, "я");
+  return String(text).replace(/(^|[\s«"(—-])((?:[А-ЯЄІЇҐа-яєіїґ'’-]+(?:ий|ій)\s+){1,2})(модель)(?![а-яєіїґ])/giu, (m, pre, adjs, noun) =>
+    pre + adjs.trim().split(/\s+/).map(fem).join(" ") + " " + noun);
+}
+
 /** Pure: validate the model's answer for a batch of n items. */
 export function normalizePickDescriptions(raw, n) {
   const arr = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
@@ -257,7 +267,7 @@ export function normalizePickDescriptions(raw, n) {
       i,
       kind,
       what,
-      what_uk: r.what_uk ? String(r.what_uk).replace(/\s+/g, " ").trim().slice(0, 260) : null,
+      what_uk: r.what_uk ? fixUkAgreement(String(r.what_uk).replace(/\s+/g, " ").trim()).slice(0, 260) : null,
       stack_tags: (Array.isArray(r.stack_tags) ? r.stack_tags : []).map((s) => String(s).toLowerCase().trim()).filter((s) => s && s.length < 30).slice(0, 4),
     });
   }

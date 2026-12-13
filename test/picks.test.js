@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   plain, pickId, isSimonNoise, HF_NOISE, hfBase, isDevtoNoise, percentiles, selectPicks, applyDescriptions, tipOfDay,
 } from "../server/picks.js";
-import { normalizePickDescriptions } from "../server/ai.js";
+import { normalizePickDescriptions, fixUkAgreement } from "../server/ai.js";
 
 const NOW = Date.parse("2026-12-13T12:00:00Z");
 const ago = (h) => new Date(NOW - h * 3_600_000).toISOString();
@@ -92,4 +92,14 @@ test("tip of the day: best described TIP from the 48 hours before the cutoff", (
   assert.equal(tipOfDay(items, to).id, "described");
   assert.equal(tipOfDay(items.filter((x) => x.id !== "described"), to).what, "source text");
   assert.equal(tipOfDay([p({ kind: "TIP", publishedAt: ago(72) })], to), null);
+});
+
+test("Ukrainian: adjectives before \"модель\" agree in gender", () => {
+  assert.equal(fixUkAgreement("Qwen4 — великий мультимодальний модель, яка генерує текст."), "Qwen4 — велика мультимодальна модель, яка генерує текст.");
+  assert.equal(fixUkAgreement("Це відкритий модель image-to-image."), "Це відкрита модель image-to-image.");
+  assert.equal(fixUkAgreement("Останній модель OpenAI"), "Остання модель OpenAI");
+  assert.equal(fixUkAgreement("Велика мовна модель працює локально."), "Велика мовна модель працює локально.");
+  assert.equal(fixUkAgreement("модель генерації тексту від Amazon"), "модель генерації тексту від Amazon");
+  assert.equal(fixUkAgreement("новий інструмент для моделей"), "новий інструмент для моделей");
+  assert.equal(fixUkAgreement("відкритий моделлю"), "відкритий моделлю", "only the nominative form");
 });
