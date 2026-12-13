@@ -5,7 +5,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { config } from "./server/config.js";
-import { router, loadEvent, loadEntity, sitemapData } from "./server/api.js";
+import { router, loadEvent, loadEntity, sitemapData, loadEdition, editionDates } from "./server/api.js";
 import { runDefragProcess } from "./server/pipeline.js";
 import { withMeta, describe } from "./server/meta.js";
 import { slugify } from "./server/slug.js";
@@ -64,6 +64,30 @@ app.get("/company/:slug", safely(async (req) => {
     url: `${SITE}/company/${page.slug}`,
   };
 }));
+const longDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+app.get(["/coffeed", "/coffeed/:date"], safely(async (req) => {
+  const ed = await loadEdition(req.params.date);
+  if (!ed) return null;
+  const items = [ed.lead, ...ed.top].filter(Boolean);
+  return {
+    title: `Coffeed No. ${ed.issue}, ${longDate(ed.date)}: the morning tech briefing | Defrag`,
+    description: items.length
+      ? `${items[0].title}${items.length > 1 ? `, and ${items.length - 1 + ed.quick.length} more stories` : ""}. ${ed.readMinutes} min with your coffee.`
+      : "The morning tech briefing: what happened overnight, in a few minutes.",
+    url: `${SITE}/coffeed/${ed.date}`,
+    type: "article",
+  };
+}));
+app.get("/picks", safely(async () => ({
+  title: "Picks: new developer tools, tips and updates this week | Defrag",
+  description: "New tools, practical tips and new features in tools developers use, picked from Show HN, Console.dev, Simon Willison, Lobsters, dev.to, Hugging Face and the GitHub Changelog.",
+  url: `${SITE}/picks`,
+})));
+app.get("/markets", safely(async () => ({
+  title: "Crypto and the news: how Bitcoin and Ethereum moved after tech news | Defrag",
+  description: "Bitcoin and Ethereum prices with the news that came out at the same time, and how much each move was beyond the usual.",
+  url: `${SITE}/markets`,
+})));
 app.get("/privacy", safely(async () => ({
   title: "Privacy | Defrag",
   description: "What Defrag collects (EU-hosted usage analytics, no cookies, no ads) and how to switch it off.",
@@ -85,6 +109,10 @@ app.get("/sitemap.xml", async (req, res) => {
       url(`${SITE}/`, null, "hourly"),
       url(`${SITE}/companies`, null, "daily"),
       url(`${SITE}/privacy`, null, "yearly"),
+      url(`${SITE}/coffeed`, null, "daily"),
+      url(`${SITE}/markets`, null, "hourly"),
+      url(`${SITE}/picks`, null, "hourly"),
+      ...editionDates().map((d) => url(`${SITE}/coffeed/${d}`, `${d}T04:00:00Z`, "yearly")),
       ...entities.map((e) => url(`${SITE}/company/${encodeURIComponent(e.slug)}`, e.last_seen, "daily")),
       ...events.map((e) => url(`${SITE}/event/${e.id}/${slugify(e.title)}`, e.last_seen, "weekly")),
     ];

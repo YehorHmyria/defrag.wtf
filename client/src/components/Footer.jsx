@@ -6,6 +6,8 @@ const Footer = () => (
       <span>defrag · tech news, untangled</span>
       <nav className="flex gap-5" aria-label="Footer">
         <Link to="/companies" className="hover:text-main">Companies</Link>
+        <Link to="/picks" className="hover:text-main">Picks</Link>
+        <Link to="/markets" className="hover:text-main">Markets</Link>
         <Link to="/privacy" className="hover:text-main">Privacy</Link>
         <a href="https://github.com/YehorHmyria/defrag.wtf" target="_blank" rel="noopener noreferrer" className="hover:text-main">GitHub</a>
       </nav>

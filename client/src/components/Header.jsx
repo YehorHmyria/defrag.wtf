@@ -4,12 +4,15 @@ import ThemeToggle from './ThemeToggle';
 
 const TABS = [
   { id: 'feed', label: 'Feed' },
+  { id: 'coffeed', label: 'Coffeed', href: '/coffeed' },
+  { id: 'picks', label: 'Picks', href: '/picks' },
   { id: 'radar', label: 'Radar' },
   { id: 'graph', label: 'Graph' },
   { id: 'trends', label: 'Trends' },
   { id: 'ask', label: 'Ask' },
   { id: 'saved', label: 'Saved' },
   { id: 'companies', label: 'Companies', href: '/companies' },
+  { id: 'markets', label: 'Markets', href: '/markets' },
 ];
 
 const hrefOf = (t) => t.href || (t.id === 'feed' ? '/' : `/#${t.id}`);
@@ -30,14 +33,13 @@ const NavLinks = ({ tab, setTab, savedCount, radarCount, className }) => (
             setTab(t.id);
           }}
           aria-current={on ? 'page' : undefined}
-          className={`relative flex shrink-0 items-center gap-1.5 px-3 text-[12px] uppercase transition-colors ${on ? 'text-main' : 'text-muted hover:text-main'}`}
-          style={{ letterSpacing: '0.14em' }}
+          className={`relative flex shrink-0 items-center gap-1.5 px-3 lg:px-1.5 xl:px-2 text-[12px] uppercase tracking-[0.14em] lg:tracking-[0.08em] xl:tracking-[0.12em] transition-colors ${on ? 'text-main' : 'text-muted hover:text-main'}`}
         >
           {t.label}
           {count > 0 && (
             <span className="min-w-[16px] rounded-full bg-accent px-1 text-center text-[10px] leading-4 text-primary" aria-label={`${count}`}>{count}</span>
           )}
-          {on && <span className="absolute inset-x-3 bottom-0 h-[2px] bg-main" aria-hidden="true" />}
+          {on && <span className="absolute inset-x-3 bottom-0 h-[2px] bg-main lg:inset-x-1.5 xl:inset-x-2" aria-hidden="true" />}
         </a>
       );
     })}
@@ -61,15 +63,15 @@ const Header = ({ tab, setTab, onOpenSearch, onOpenStack, stackCount, lang, setL
       <div className="ml-auto flex items-center gap-1.5 text-xs sm:gap-2">
         <button
           onClick={onOpenSearch}
-          className="flex h-8 items-center gap-2 border border-base-border bg-secondary px-2.5 text-muted transition-colors hover:border-accent hover:text-main xl:w-52"
+          className="flex h-8 items-center gap-2 border border-base-border bg-secondary px-2.5 text-muted transition-colors hover:border-accent hover:text-main"
           aria-label="Search (Ctrl+K)"
+          title="Search (⌘K / Ctrl+K)"
         >
           <Search size={13} />
-          <span className="hidden text-[11px] uppercase sm:inline" style={{ letterSpacing: '0.14em' }}>Search</span>
-          <kbd className="ml-auto hidden text-[10px] xl:inline">⌘K</kbd>
+          <span className="hidden text-[11px] uppercase sm:inline lg:hidden" style={{ letterSpacing: '0.14em' }}>Search</span>
         </button>
         <button onClick={onOpenStack} className={`chip whitespace-nowrap ${stackCount ? 'chip-on' : ''}`} title="Your stack: filter news by the technologies you use">
-          <Layers size={12} /> <span className="hidden sm:inline">My </span>stack{stackCount ? ` · ${stackCount}` : ''}
+          <Layers size={12} /> <span className="hidden sm:inline lg:hidden">My </span>stack{stackCount ? <span className="hidden sm:inline lg:hidden xl:inline">{` · ${stackCount}`}</span> : null}
         </button>
         <button onClick={() => setLang(lang === 'en' ? 'uk' : 'en')} className="chip whitespace-nowrap" title="Summary language">{lang === 'en' ? 'EN' : 'UA'}</button>
         <ThemeToggle />

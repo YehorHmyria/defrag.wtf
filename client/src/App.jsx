@@ -17,6 +17,9 @@ import EventPage from './components/pages/EventPage';
 import CompanyPage from './components/pages/CompanyPage';
 import CompaniesPage from './components/pages/CompaniesPage';
 import PrivacyPage from './components/pages/PrivacyPage';
+import CoffeedPage from './components/pages/CoffeedPage';
+import MarketsPage from './components/pages/MarketsPage';
+import PicksPage from './components/pages/PicksPage';
 import Footer from './components/Footer';
 import { useRoute, navigate } from './lib/router';
 import { track } from './lib/analytics';
@@ -79,7 +82,7 @@ function App() {
 
   /** Header links: home tabs switch in place (leaving a page first); "companies" is a page. */
   const goTab = (id) => {
-    if (id === 'companies') return navigate('/companies');
+    if (id === 'companies' || id === 'coffeed' || id === 'markets' || id === 'picks') return navigate(`/${id}`);
     setTab(id);
     if (onPage) navigate(id === 'feed' ? '/' : `/#${id}`);
   };
@@ -88,7 +91,11 @@ function App() {
     setTab('feed');
     if (onPage) navigate('/');
   };
-  const activeTab = route.name === 'home' ? tab : route.name === 'company' || route.name === 'companies' ? 'companies' : null;
+  const activeTab = route.name === 'home' ? tab
+    : route.name === 'company' || route.name === 'companies' ? 'companies'
+    : route.name === 'coffeed' ? 'coffeed'
+    : route.name === 'markets' ? 'markets'
+    : route.name === 'picks' ? 'picks' : null;
 
   return (
     <div className="min-h-screen font-mono selection:bg-accent selection:text-black">
@@ -114,6 +121,11 @@ function App() {
           )}
           {route.name === 'companies' && <CompaniesPage />}
           {route.name === 'privacy' && <PrivacyPage />}
+          {route.name === 'markets' && <MarketsPage lang={lang} />}
+          {route.name === 'picks' && <PicksPage lang={lang} stack={stack} onOpenStack={() => setStackOpen(true)} />}
+          {route.name === 'coffeed' && (
+            <CoffeedPage key={route.date || 'today'} date={route.date} lang={lang} stack={stack} saved={saved} onSave={toggleSave} onOpenStack={() => setStackOpen(true)} />
+          )}
           {!onPage && tab === 'feed' && (
             <>
               <StatsStrip stats={statsQ.data} />

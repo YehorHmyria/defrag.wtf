@@ -5,6 +5,7 @@ import ImpactMeter from '../ImpactMeter';
 import CredibilityBadge from '../CredibilityBadge';
 import EventCard, { Breakdown } from '../EventCard';
 import LoadingState from '../LoadingState';
+import MarketReaction from '../MarketReaction';
 import { PageCrumbs, SectionTitle, ShareButton, NotFound } from './parts';
 import { getEvent } from '../../lib/api';
 import { useAsync, usePageTitle } from '../../lib/hooks';
@@ -94,6 +95,8 @@ const EventPage = ({ id, lang, saved, onSave }) => {
             <Breakdown b={ev.score_breakdown} />
           </section>
         )}
+
+        <MarketReaction market={data.market} firstSeen={ev.first_seen} />
 
         <section className="mt-8">
           <SectionTitle>Coverage · {ev.article_count} source{ev.article_count === 1 ? '' : 's'}</SectionTitle>

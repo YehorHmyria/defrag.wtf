@@ -93,3 +93,21 @@ test("client router knows the page URLs", async () => {
   assert.deepEqual(parseRoute("/event/not-a-uuid"), { name: "home" });
   assert.deepEqual(parseRoute("/"), { name: "home" });
 });
+
+test("client router: Coffeed today and archive editions", async () => {
+  const { parseRoute } = await import("../client/src/lib/router.js");
+  assert.deepEqual(parseRoute("/coffeed"), { name: "coffeed", date: null });
+  assert.deepEqual(parseRoute("/coffeed/2026-12-12"), { name: "coffeed", date: "2026-12-12" });
+  assert.deepEqual(parseRoute("/coffeed/yesterday"), { name: "home" });
+});
+
+test("client router: markets page", async () => {
+  const { parseRoute } = await import("../client/src/lib/router.js");
+  assert.deepEqual(parseRoute("/markets"), { name: "markets" });
+  assert.deepEqual(parseRoute("/markets/"), { name: "markets" });
+});
+
+test("client router: picks page", async () => {
+  const { parseRoute } = await import("../client/src/lib/router.js");
+  assert.deepEqual(parseRoute("/picks"), { name: "picks" });
+});

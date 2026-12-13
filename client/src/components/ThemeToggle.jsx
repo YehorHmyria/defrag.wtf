@@ -43,7 +43,7 @@ const ThemeToggle = () => {
       className="chip whitespace-nowrap select-none"
       title="Switch theme"
     >
-      <span className="hidden sm:inline">THEME · </span>{THEMES[currentThemeIndex].label}
+      <span className="hidden sm:inline lg:hidden">THEME · </span>{THEMES[currentThemeIndex].label}
     </button>
   );
 };

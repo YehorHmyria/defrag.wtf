@@ -6,6 +6,9 @@ import { useEffect, useState } from 'react';
  *   /company/<slug>          a company or technology
  *   /companies               the ranking
  *   /privacy                 privacy notice and analytics switch
+ *   /markets                 crypto prices next to the news
+ *   /picks                   new tools, tips and updates for developers
+ *   /coffeed[/<yyyy-mm-dd>]  the morning briefing (current edition or one from the archive)
  */
 export function parseRoute(pathname) {
   const p = pathname.replace(/\/+$/, '') || '/';
@@ -15,6 +18,10 @@ export function parseRoute(pathname) {
   if (m) return { name: 'company', slug: decodeURIComponent(m[1]).toLowerCase() };
   if (p === '/companies') return { name: 'companies' };
   if (p === '/privacy') return { name: 'privacy' };
+  if (p === '/markets') return { name: 'markets' };
+  if (p === '/picks') return { name: 'picks' };
+  m = p.match(/^\/coffeed(?:\/(\d{4}-\d{2}-\d{2}))?$/);
+  if (m) return { name: 'coffeed', date: m[1] || null };
   return { name: 'home' };
 }
 

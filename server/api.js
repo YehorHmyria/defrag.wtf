@@ -4,11 +4,15 @@ import { config } from "./config.js";
 import { supabase } from "./db.js";
 import { SOURCES, trustByName, kindByName } from "./sources.js";
 import { computeCredibility } from "./scoring.js";
-import { answerFromContext } from "./ai.js";
+import { answerFromContext, describePicks } from "./ai.js";
+import { getPicks, tipOfDay } from "./picks.js";
 import { runDefragProcess, runState } from "./pipeline.js";
 import { buildEventMap } from "./eventmap.js";
 import { checkQuestion, isGrounded, createDailyQuota, REFUSAL, SERVICE_ANSWER } from "./askguard.js";
 import { entityPage, rankEntities, relatedEvents } from "./entities.js";
+import { SYMBOLS, getCandles } from "./markets.js";
+import { assetsFor, marketView, eventMarket } from "./marketstats.js";
+import { buildEdition, resolveEditionDate, currentEditionDate, editionWindow, neighbours, ARCHIVE_DAYS } from "./coffeed.js";
 
 export const router = express.Router();
 
@@ -69,6 +73,24 @@ async function fetchWindow(hours, limit = 800) {
     .limit(limit);
   if (error) throw new Error(error.message);
   return data || [];
+}
+
+/** Every article of the last `hours`, read in pages (Supabase returns at most 1000 rows per request). */
+async function fetchAll(hours, max = 6000) {
+  const out = [];
+  const since = hoursAgo(hours);
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await supabase
+      .from("defrag_articles")
+      .select(COLS)
+      .gte("published_at", since)
+      .order("published_at", { ascending: false })
+      .range(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
 }
 
 function groupEvents(articles, stack = []) {
@@ -268,11 +290,87 @@ export async function sitemapData() {
   }))();
 }
 
+// ---- Coffeed: the morning briefing ---------------------------------------------
+/** Articles of one edition window; past editions never change, so they are cached longer. */
+function editionArticles(date) {
+  const { from, to } = editionWindow(date);
+  const ttl = date === currentEditionDate() ? 5 * 60_000 : 6 * 3_600_000;
+  return cached(`edition:${date}`, ttl, async () => {
+    const { data, error } = await supabase
+      .from("defrag_articles")
+      .select(COLS)
+      .gte("published_at", from)
+      .lt("published_at", to)
+      .order("published_at", { ascending: false })
+      .limit(1500);
+    if (error) throw new Error(error.message);
+    return data || [];
+  })();
+}
+
+/** One edition (no stack = the shared one; also used by server.js for link previews), or null. */
+export async function loadEdition(requestedDate, stack = []) {
+  const date = resolveEditionDate(requestedDate);
+  if (!date) return null;
+  const articles = await editionArticles(date);
+  const edition = buildEdition(groupEvents(articles, stack), { date, stackSet: stack.length > 0 });
+  let tip = null;
+  try {
+    tip = tipOfDay((await getPicks({ describe: describePicks })).items, edition.to);
+  } catch (err) {
+    console.error("❌ coffeed tip:", err.message); // the edition works without it
+  }
+  return { ...edition, tip, ...neighbours(date) };
+}
+
+/** Dates of the archive, newest first (for the sitemap). */
+export function editionDates() {
+  const out = [];
+  for (let d = resolveEditionDate(); d && out.length < ARCHIVE_DAYS; d = neighbours(d).prev) out.push(d);
+  return out;
+}
+
+router.get("/api/picks", guard(async (req, res) => {
+  res.json(await getPicks({ describe: describePicks }));
+}));
+
+router.get("/api/coffeed", guard(async (req, res) => {
+  const edition = await loadEdition(req.query.date, parseStack(req.query.stack));
+  if (!edition) return res.status(404).json({ error: "No such edition" });
+  res.json(edition);
+}));
+
+// ---- markets: crypto prices next to the news --------------------------------
+/** Candles for every coin the event is about; a coin whose prices fail to load is left out. */
+async function marketReaction(event) {
+  const candles = {};
+  for (const symbol of assetsFor(event)) {
+    try {
+      candles[symbol] = await getCandles(symbol);
+    } catch (err) {
+      console.error(`❌ market ${symbol}:`, err.message);
+    }
+  }
+  return eventMarket(event, candles, Object.fromEntries(Object.entries(SYMBOLS).map(([k, v]) => [k, v.name])));
+}
+
+router.get("/api/markets", guard(async (req, res) => {
+  const asked = String(req.query.symbol || "BTC").toUpperCase();
+  const symbol = SYMBOLS[asked] ? asked : "BTC";
+  const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const data = await cached(`markets:${symbol}:${days}`, 5 * 60_000, async () => {
+    const [candles, articles] = await Promise.all([getCandles(symbol), cached(`mwin:${days}`, 5 * 60_000, () => fetchAll(days * 24))()]);
+    return marketView({ symbol, name: SYMBOLS[symbol].name, days, candles, events: groupEvents(articles) });
+  })();
+  res.json(data);
+}));
+
 router.get("/api/event/:id", guard(async (req, res) => {
   const event = await loadEvent(req.params.id);
   if (!event) return res.status(404).json({ error: "Event not found" });
   const recent = await cached("win:7", 45_000, () => fetchWindow(7 * 24))();
-  res.json({ event, related: relatedEvents(groupEvents(recent), event) });
+  const market = await cached(`market:${event.id}`, 10 * 60_000, () => marketReaction(event))();
+  res.json({ event, related: relatedEvents(groupEvents(recent), event), market });
 }));
 
 router.get("/api/entity/:slug", guard(async (req, res) => {

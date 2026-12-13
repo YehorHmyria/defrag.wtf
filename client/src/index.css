@@ -311,3 +311,15 @@ input, textarea { cursor: text; }
 
 @keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .animate-ticker { animation: ticker 38s linear infinite; }
+
+/* Coffeed cup: steam drifts up while there is still something to read */
+@keyframes coffee-steam { 0% { transform: translateY(2px); opacity: 0; } 40% { opacity: .5; } 100% { transform: translateY(-4px); opacity: 0; } }
+.coffee-steam path { animation: coffee-steam 2.6s ease-in-out infinite; }
+.coffee-steam path:nth-child(2) { animation-delay: .5s; }
+.coffee-steam path:nth-child(3) { animation-delay: 1s; }
+@media (prefers-reduced-motion: reduce) { .coffee-steam path { animation: none; opacity: .4; } }
+
+/* Market reaction colors (diverging: down red, up blue, within the usual range gray); validated for
+   contrast and color-vision deficiency on each theme's card surface. Shapes (▲ ▼) carry the sign too. */
+:root, [data-theme="paper"] { --mkt-down: #b91c1c; --mkt-up: #2563eb; --mkt-flat: #86837b; }
+[data-theme="ink"] { --mkt-down: #e5484d; --mkt-up: #5b8def; --mkt-flat: #85827c; }
