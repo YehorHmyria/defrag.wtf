@@ -10,8 +10,8 @@ import { runDefragProcess, runState } from "./pipeline.js";
 import { buildEventMap } from "./eventmap.js";
 import { checkQuestion, isGrounded, createDailyQuota, REFUSAL, SERVICE_ANSWER } from "./askguard.js";
 import { entityPage, rankEntities, relatedEvents } from "./entities.js";
-import { SYMBOLS, getCandles } from "./markets.js";
-import { assetsFor, marketView, eventMarket } from "./marketstats.js";
+import { SYMBOLS, PRICE_SOURCES, MARKET_INDEX, getCandles } from "./markets.js";
+import { assetsFor, countBySymbol, marketView, eventMarket } from "./marketstats.js";
 import { buildEdition, resolveEditionDate, currentEditionDate, editionWindow, neighbours, ARCHIVE_DAYS } from "./coffeed.js";
 
 export const router = express.Router();
@@ -340,27 +340,49 @@ router.get("/api/coffeed", guard(async (req, res) => {
   res.json(edition);
 }));
 
-// ---- markets: crypto prices next to the news --------------------------------
-/** Candles for every coin the event is about; a coin whose prices fail to load is left out. */
-async function marketReaction(event) {
-  const candles = {};
-  for (const symbol of assetsFor(event)) {
-    try {
-      candles[symbol] = await getCandles(symbol);
-    } catch (err) {
-      console.error(`❌ market ${symbol}:`, err.message);
-    }
+// ---- markets: crypto and stock prices next to the news ---------------------------
+/** Candles that may be missing: a failed fetch is logged and left out. */
+async function candlesOrNull(symbol) {
+  try {
+    return await getCandles(symbol);
+  } catch (err) {
+    console.error(`❌ market ${symbol}:`, err.message);
+    return null;
   }
-  return eventMarket(event, candles, Object.fromEntries(Object.entries(SYMBOLS).map(([k, v]) => [k, v.name])));
 }
+
+/** Candles for every asset the event is about (plus the market index for stocks). */
+async function marketReaction(event) {
+  const symbols = assetsFor(event);
+  if (!symbols.length) return [];
+  const candles = {};
+  for (const symbol of symbols) {
+    const c = await candlesOrNull(symbol);
+    if (c) candles[symbol] = c;
+  }
+  const index = symbols.some((s) => SYMBOLS[s]?.kind === "stock") ? await candlesOrNull(MARKET_INDEX) : null;
+  return eventMarket(event, candles, SYMBOLS, Date.now(), index);
+}
+
+const ASSET_LIST = Object.entries(SYMBOLS).map(([symbol, v]) => ({ symbol, name: v.name, kind: v.kind }));
 
 router.get("/api/markets", guard(async (req, res) => {
   const asked = String(req.query.symbol || "BTC").toUpperCase();
   const symbol = SYMBOLS[asked] ? asked : "BTC";
   const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  const def = SYMBOLS[symbol];
   const data = await cached(`markets:${symbol}:${days}`, 5 * 60_000, async () => {
     const [candles, articles] = await Promise.all([getCandles(symbol), cached(`mwin:${days}`, 5 * 60_000, () => fetchAll(days * 24))()]);
-    return marketView({ symbol, name: SYMBOLS[symbol].name, days, candles, events: groupEvents(articles) });
+    const index = def.kind === "stock" ? await candlesOrNull(MARKET_INDEX) : null;
+    const events = groupEvents(articles);
+    const counts = countBySymbol(events);
+    return {
+      ...marketView({ symbol, name: def.name, kind: def.kind, days, candles, events, index }),
+      source: PRICE_SOURCES[def.kind],
+      note: def.note || null,
+      index: index ? { symbol: MARKET_INDEX, name: SYMBOLS[MARKET_INDEX].name } : null,
+      assets: ASSET_LIST.map((a) => ({ ...a, count: counts[a.symbol] || 0 })),
+    };
   })();
   res.json(data);
 }));

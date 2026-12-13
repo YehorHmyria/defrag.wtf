@@ -29,11 +29,13 @@ function indexAt(prices, t) {
 }
 
 /**
- * Price line with the news as dots on it. A dot's color is the 4-hour move after the news against the
- * usual 4-hour move (down / up / usual range; hollow while the 4 hours are not over). Hover or focus a
- * dot for the headline and its moves; click or Enter opens the event. Elsewhere a crosshair reads the price.
+ * Price line with the news as dots on it. A dot's color is the move over the main horizon (`main`: 4 h
+ * for crypto, 1 trading day for stocks) against the usual move of that length (down / up / usual range;
+ * hollow while it is not over). Hover or focus a dot for the headline and its moves; click or Enter opens
+ * the event. Elsewhere a crosshair reads the price. `tradingTime` spaces the bars evenly, so nights and
+ * weekends without trading take no room (stocks).
  */
-const PriceChart = ({ prices, events, lang = 'en', onOpen, label }) => {
+const PriceChart = ({ prices, events, lang = 'en', onOpen, label, main = { h: 4, long: '4 hours' }, tradingTime = false, overlapHours = 4, marketName }) => {
   const wrap = useRef(null);
   const [w, setW] = useState(760);
   const [hover, setHover] = useState(null); // { kind: 'price', i } | { kind: 'event', id }
@@ -48,6 +50,7 @@ const PriceChart = ({ prices, events, lang = 'en', onOpen, label }) => {
   }, []);
 
   const h = w < 520 ? 240 : 320;
+  const mainH = main.h;
   const g = useMemo(() => {
     if (!prices.length) return null;
     const t0 = prices[0][0];
@@ -60,7 +63,13 @@ const PriceChart = ({ prices, events, lang = 'en', onOpen, label }) => {
     hi += pad;
     const iw = w - M.left - M.right;
     const ih = h - M.top - M.bottom;
-    const x = (t) => M.left + ((t - t0) / (t1 - t0 || 1)) * iw;
+    // position along the axis: time, or bar number (plus the part of the hour) in trading time
+    const at = tradingTime
+      ? (t) => { const i = indexAt(prices, t); return i + Math.min(1, Math.max(0, (t - prices[i][0]) / 3_600_000)); }
+      : (t) => t;
+    const a0 = at(t0);
+    const a1 = at(t1);
+    const x = (t) => M.left + ((at(t) - a0) / (a1 - a0 || 1)) * iw;
     const y = (c) => M.top + (1 - (c - lo) / (hi - lo)) * ih;
     const line = prices.map(([t, c], i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)},${y(c).toFixed(1)}`).join('');
 
@@ -69,17 +78,24 @@ const PriceChart = ({ prices, events, lang = 'en', onOpen, label }) => {
     const first = new Date(t0);
     first.setHours(0, 0, 0, 0);
     const xTicks = [];
-    for (let t = first.getTime() + DAY; t < t1; t += stepDays * DAY) if (t > t0) xTicks.push(t);
+    if (tradingTime) {
+      // the first bar of every trading day, thinned out to keep labels apart
+      const starts = prices.filter(([t], i) => i > 0 && new Date(t).toDateString() !== new Date(prices[i - 1][0]).toDateString()).map(([t]) => t);
+      const every = Math.max(1, Math.ceil(starts.length / Math.max(1, Math.floor(iw / 84))));
+      starts.forEach((t, i) => { if (i % every === 0) xTicks.push(t); });
+    } else {
+      for (let t = first.getTime() + DAY; t < t1; t += stepDays * DAY) if (t > t0) xTicks.push(t);
+    }
 
     const markers = events
       .filter((e) => Date.parse(e.first_seen) >= t0 && Date.parse(e.first_seen) <= t1 + 3_600_000)
       .map((e) => {
         const t = Date.parse(e.first_seen);
-        const four = e.moves?.find((m) => m.h === 4);
+        const four = e.moves?.find((m) => m.h === mainH);
         return { e, t, x: x(t), y: y(prices[indexAt(prices, t)][1]), four };
       });
-    return { x, y, line, yTicks: niceTicks(lo, hi), xTicks, markers, iw };
-  }, [prices, events, w, h]);
+    return { x, y, line, yTicks: niceTicks(lo, hi), xTicks, markers, iw, a0, a1 };
+  }, [prices, events, w, h, mainH, tradingTime]);
 
   if (!g) return <div className="py-16 text-center text-sm text-muted">No prices for this period.</div>;
 
@@ -91,8 +107,9 @@ const PriceChart = ({ prices, events, lang = 'en', onOpen, label }) => {
       if (d <= bestD) { best = m; bestD = d; }
     }
     if (best) return { kind: 'event', id: best.e.id };
-    const t = prices[0][0] + ((mx - M.left) / g.iw) * (prices[prices.length - 1][0] - prices[0][0]);
-    return { kind: 'price', i: indexAt(prices, t) };
+    const a = g.a0 + ((mx - M.left) / g.iw) * (g.a1 - g.a0);
+    if (tradingTime) return { kind: 'price', i: Math.max(0, Math.min(prices.length - 1, Math.floor(a))) };
+    return { kind: 'price', i: indexAt(prices, a) };
   };
   const onMove = (ev) => {
     const r = ev.currentTarget.getBoundingClientRect();
@@ -134,7 +151,7 @@ const PriceChart = ({ prices, events, lang = 'en', onOpen, label }) => {
               <circle cx={m.x} cy={m.y} r={on ? 7 : 5} fill={pending ? surface : moveColor(m.four)}
                 stroke={pending ? 'var(--mkt-flat)' : surface} strokeWidth="2" />
               <circle cx={m.x} cy={m.y} r={HIT} fill="transparent" tabIndex={0} role="link"
-                aria-label={`${m.e.title}, ${when(m.t)}${m.four?.ret !== null && m.four?.ret !== undefined ? `, 4 hours after: ${pct(m.four.ret)}` : ''}`}
+                aria-label={`${m.e.title}, ${when(m.t)}${m.four?.ret !== null && m.four?.ret !== undefined ? `, ${main.long} after: ${pct(m.four.ret)}` : ''}`}
                 onFocus={() => setHover({ kind: 'event', id: m.e.id })} onBlur={() => setHover(null)}
                 onKeyDown={(ev) => { if (ev.key === 'Enter') onOpen(m.e); }} style={{ outline: 'none' }} />
             </g>
@@ -157,14 +174,19 @@ const PriceChart = ({ prices, events, lang = 'en', onOpen, label }) => {
               <div className="mt-2 space-y-1">
                 {(hm.e.moves || []).map((m) => (
                   <div key={m.h} className="flex items-baseline gap-2">
-                    <span className="w-9 text-muted">{horizonLabel(m.h)}</span>
+                    <span className="w-11 shrink-0 text-muted">{horizonLabel(m)}</span>
                     <span className="inline-block h-[2px] w-3 self-center" style={{ background: moveColor(m) }} aria-hidden="true" />
                     <span className="whitespace-nowrap font-semibold text-main" style={{ fontVariantNumeric: 'tabular-nums' }}>{m.pending ? 'measuring…' : `${arrow(m.ret)} ${pct(m.ret)}`}</span>
                     <span className="ml-auto whitespace-nowrap text-muted">{vsUsual(m, true)}</span>
                   </div>
                 ))}
               </div>
-              {hm.e.overlaps > 0 && <div className="mt-2 text-muted">{hm.e.overlaps} other coin news within 4 h: the move may belong to them too.</div>}
+              {marketName && (hm.e.moves || []).some((m) => m.mkt !== undefined) && (
+                <div className="mt-1.5 text-muted">
+                  {marketName} over the same time: {(hm.e.moves || []).filter((m) => m.mkt !== undefined).map((m) => `${horizonLabel(m)} ${pct(m.mkt)}`).join(' · ')}
+                </div>
+              )}
+              {hm.e.overlaps > 0 && <div className="mt-2 text-muted">{hm.e.overlaps} other news about it within {overlapHours} h: the move may belong to them too.</div>}
               <div className="mt-2 text-muted">Click to open the event</div>
             </>
           )}

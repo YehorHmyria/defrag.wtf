@@ -1,5 +1,6 @@
 /**
  * Event study: how a price moved after a news event, compared with its usual moves.
+ * Crypto trades around the clock and is measured in hours; stocks (further down) in trading-hour bars.
  * Pure functions over hourly candles [{ t: ms of hour start, c: close }], sorted by t.
  *
  *   ret(h)   = P(t+h) / P(before t) − 1, as a percent (what is shown)
@@ -85,25 +86,153 @@ export function around(candles, t, hoursBefore = 24, hoursAfter = 24) {
   return out;
 }
 
-// ---- which news can move which coin -----------------------------------------
-const RULES = {
-  BTC: /\b(bitcoin|btc|satoshi nakamoto|lightning network|sha-?256|secp256k1|taproot|microstrategy)\b/,
-  ETH: /\b(ethereum|ether|eth(?! zurich)|solidity|vitalik buterin|erc-?20)\b/,
-  // "crypto" alone often means cryptography (and is a common stack tag for it), so it needs a market word
-  ANY: /\b(cryptocurrenc\w*|crypto (exchanges?|markets?|wallets?|firms?|platforms?|tokens?|prices?|trading|traders|investors|assets|industry|heist|theft|scams?)|blockchains?|defi|stablecoins?|coinbase|binance|bybit|okx|web3|solana|tether|usdc|seed phrases?)\b/,
+// ---- stocks: trading-hour bars ------------------------------------------------
+/*
+ * Stock bars only exist in trading hours (they carry e, the bar end; the last bar of a day is shorter).
+ * Horizons count bars from the last bar that ended before the news: news after the close is measured
+ * from that close, so its first move includes the overnight gap. 1 bar ≈ 1 trading hour, 7 bars = 1 day.
+ */
+export const HORIZON_SETS = {
+  crypto: [{ h: 1, label: "1 h" }, { h: 4, label: "4 h" }, { h: 24, label: "24 h" }],
+  stock: [{ h: 1, label: "1 h" }, { h: 7, label: "1 day" }, { h: 21, label: "3 days" }],
+};
+/** The horizon that colors the dots and feeds the insights, with its wording. */
+export const MAIN = {
+  crypto: { h: 4, label: "4 h", long: "4 hours" },
+  stock: { h: 7, label: "1 day", long: "1 trading day" },
 };
 
+const endOf = (c) => c.e ?? c.t + HOUR;
+
+/** Index of the last bar that ended at or before t, or -1. */
+export function lastEndedBy(candles, t) {
+  let lo = 0;
+  let hi = candles.length - 1;
+  let ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (endOf(candles[mid]) <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return ans;
+}
+
+/** Standard deviation of h-bar log moves that finished by bar i0, over the lookback (percent). */
+export function usualMoveBars(candles, i0, h, lookbackDays = LOOKBACK_DAYS) {
+  const from = endOf(candles[i0]) - lookbackDays * 24 * HOUR;
+  const moves = [];
+  for (let i = i0 - h; i >= 0 && candles[i].t >= from; i--) moves.push(Math.log(candles[i + h].c / candles[i].c));
+  if (moves.length < 48) return null;
+  const mean = moves.reduce((s, x) => s + x, 0) / moves.length;
+  const sd = Math.sqrt(moves.reduce((s, x) => s + (x - mean) ** 2, 0) / (moves.length - 1));
+  return sd * 100;
+}
+
 /**
- * Coins a news event is about (rule-based). Coin names count anywhere (title, companies, stack tags);
- * general crypto words only in the title and companies, because stack tags use "crypto" for cryptography.
+ * Moves h bars after the last close before the news. With `index` candles (the market baseline) each
+ * move also carries `mkt`: the index's move over the same bars.
+ */
+export function reactionBars(candles, t, now = Date.now(), { horizons = HORIZON_SETS.stock, index = null } = {}) {
+  const i0 = lastEndedBy(candles, t);
+  if (i0 < 0) return null;
+  const base = candles[i0].c;
+  const k0 = index ? lastEndedBy(index, t) : -1;
+  return {
+    base,
+    moves: horizons.map(({ h, label }) => {
+      const j = i0 + h;
+      if (j >= candles.length || endOf(candles[j]) > now) return { h, label, pending: true, ret: null, sigma: null, z: null };
+      const p = candles[j].c;
+      const sigma = usualMoveBars(candles, i0, h);
+      const z = sigma ? (Math.log(p / base) * 100) / sigma : null;
+      const out = { h, label, pending: false, ret: round((p / base - 1) * 100), sigma: round(sigma), z: z === null ? null : round(z, 1) };
+      const k = k0 + h;
+      if (k0 >= 0 && k < index.length && index[k].t === candles[j].t) out.mkt = round((index[k].c / index[k0].c - 1) * 100);
+      return out;
+    }),
+  };
+}
+
+/** About one trading day of bars on each side of the news, for the small chart on an event page. */
+export function aroundBars(candles, t, before = 7, after = 7) {
+  const i0 = lastEndedBy(candles, t);
+  if (i0 < 0) return [];
+  return candles.slice(Math.max(0, i0 - before + 1), i0 + after + 1).map((c) => [c.t, c.c]);
+}
+
+/** Share of all h-bar windows with a move of BIG_Z times the usual one or more (see baseRate). */
+export function baseRateBars(candles, h = 7) {
+  const moves = [];
+  for (let i = 0; i + h < candles.length; i++) moves.push(Math.log(candles[i + h].c / candles[i].c));
+  if (moves.length < 48) return null;
+  const mean = moves.reduce((s, x) => s + x, 0) / moves.length;
+  const sd = Math.sqrt(moves.reduce((s, x) => s + (x - mean) ** 2, 0) / (moves.length - 1));
+  return round(moves.filter((x) => Math.abs(x - mean) >= BIG_Z * sd).length / moves.length, 3);
+}
+
+/** Crypto: the hour-based reaction with horizon labels; stocks: the bar-based one. */
+export function reactionFor(kind, candles, t, now = Date.now(), index = null) {
+  if (kind === "stock") return reactionBars(candles, t, now, { index });
+  const r = reaction(candles, t, now);
+  if (!r) return null;
+  const labels = Object.fromEntries(HORIZON_SETS.crypto.map((x) => [x.h, x.label]));
+  return { ...r, moves: r.moves.map((m) => ({ ...m, label: labels[m.h] })) };
+}
+
+// ---- which news can move which asset ---------------------------------------------
+/*
+ * Rule-based. `any` is tested on the title and the companies of the event (lower case), `cs` on the
+ * title as written (for names that are also common words: Intel, Oracle, Meta), `ent` on exact company
+ * names, `tag` on stack tags. Names count; product names mostly do not, because product news rarely
+ * moves a big company's stock and would drown the rest.
+ */
+const RULES = {
+  BTC: { any: /\b(bitcoin|btc|satoshi nakamoto|lightning network|sha-?256|secp256k1|taproot|microstrategy)\b/, tag: /\bbitcoin\b/ },
+  ETH: { any: /\b(ethereum|ether|eth(?! zurich)|solidity|vitalik buterin|erc-?20)\b/, tag: /\bethereum\b/ },
+  SOL: { any: /\b(solana|phantom wallet)\b/ },
+  XRP: { any: /\b(xrp|ripple labs|xrp ledger)\b/, ent: ["ripple"] },
+  DOGE: { any: /\b(dogecoin)\b/ },
+  ADA: { any: /\b(cardano)\b/ },
+  LINK: { any: /\b(chainlink)\b/ },
+  LTC: { any: /\b(litecoin)\b/ },
+
+  NVDA: { any: /\b(nvidia|jensen huang|geforce)\b/ },
+  AAPL: { any: /\b(apple|iphone|tim cook)\b/ },
+  MSFT: { any: /\b(microsoft|satya nadella|azure)\b/ },
+  GOOGL: { any: /\b(google|alphabet|sundar pichai|deepmind|waymo)\b/ },
+  AMZN: { any: /\b(amazon|aws|andy jassy)\b/ },
+  META: { any: /\b(meta platforms|facebook|instagram|whatsapp|zuckerberg)\b/, cs: /\bMeta\b(?!-)/, ent: ["meta"] },
+  TSLA: { any: /\b(tesla)\b/ },
+  AMD: { any: /\b(amd|lisa su)\b/ },
+  INTC: { any: /\b(intel corp\w*|pat gelsinger|lip-bu tan)\b/, cs: /\bIntel\b/, ent: ["intel"] },
+  TSM: { any: /\b(tsmc|taiwan semiconductor)\b/ },
+  AVGO: { any: /\b(broadcom|vmware)\b/ },
+  ORCL: { any: /\b(larry ellison)\b/, cs: /\bOracle\b/, ent: ["oracle"] },
+  CRM: { any: /\b(salesforce|marc benioff)\b/ },
+  ADBE: { any: /\b(adobe)\b/ },
+  NFLX: { any: /\b(netflix)\b/ },
+  IBM: { any: /\b(ibm|red hat)\b/ },
+  PLTR: { any: /\b(palantir)\b/ },
+  CRWD: { any: /\b(crowdstrike)\b/ },
+  PANW: { any: /\b(palo alto networks)\b/ },
+  COIN: { any: /\b(coinbase)\b/ },
+};
+// "crypto" alone often means cryptography (and is a common stack tag for it), so it needs a market word
+const CRYPTO_MARKET = /\b(cryptocurrenc\w*|crypto (exchanges?|markets?|wallets?|firms?|platforms?|tokens?|prices?|trading|traders|investors|assets|industry|heist|theft|scams?)|blockchains?|defi|stablecoins?|coinbase|binance|bybit|okx|web3|tether|usdc|seed phrases?)\b/;
+
+/**
+ * Assets a news event is about. Names count in the title and companies; stack tags only for the coin
+ * names, because they use "crypto" for cryptography. General crypto-market news counts for BTC and ETH.
  */
 export function assetsFor(event) {
-  const named = ` ${[event.title, ...(event.entities || [])].join(" | ").toLowerCase()} `;
+  const title = String(event.title || "");
+  const ents = (event.entities || []).map((e) => String(e).toLowerCase());
+  const named = ` ${[title, ...ents].join(" | ").toLowerCase()} `;
   const tagged = ` ${(event.stack_tags || []).join(" | ").toLowerCase()} `;
   const out = new Set();
-  if (RULES.BTC.test(named) || /\bbitcoin\b/.test(tagged)) out.add("BTC");
-  if (RULES.ETH.test(named) || /\bethereum\b/.test(tagged)) out.add("ETH");
-  if (RULES.ANY.test(named)) { out.add("BTC"); out.add("ETH"); }
+  for (const [symbol, r] of Object.entries(RULES)) {
+    if (r.any.test(named) || r.cs?.test(title) || r.ent?.some((n) => ents.includes(n)) || r.tag?.test(tagged)) out.add(symbol);
+  }
+  if (CRYPTO_MARKET.test(named)) { out.add("BTC"); out.add("ETH"); }
   return [...out];
 }
 
@@ -131,8 +260,8 @@ export function baseRate(candles, h = 4) {
 }
 
 /**
- * rows: [{ event, move }] where move is the 4h entry of reaction(). Pending/missing moves are left out.
- * Returns overall numbers, per event type, and the biggest movers.
+ * rows: [{ event, move }] where move is the main-horizon entry of a reaction. Pending/missing moves are
+ * left out. Returns overall numbers, per event type, and the biggest movers.
  */
 export function summarize(rows) {
   const done = rows.filter((r) => r.move && r.move.z !== null && r.move.ret !== null);
@@ -160,49 +289,75 @@ export function summarize(rows) {
   };
 }
 
-/** Other events about the same coin within ±hours: the reaction may belong to them too. */
+/** Other events about the same asset within ±hours: the reaction may belong to them too. */
 export function overlaps(events, event, hours = 4) {
   const t = Date.parse(event.first_seen);
   return events.filter((e) => e.id !== event.id && Math.abs(Date.parse(e.first_seen) - t) <= hours * HOUR).length;
 }
 
+/** How many events in the list are about each symbol (for the asset picker). */
+export function countBySymbol(events) {
+  const out = {};
+  for (const e of events) for (const s of assetsFor(e)) out[s] = (out[s] || 0) + 1;
+  return out;
+}
+
 /**
- * Data for the /markets page: the price over the last `days` and the news about this coin in that time,
- * each with its moves. `events` are grouped events (any coin); `candles` cover at least days + 30.
+ * Data for the /markets page: the price over the last `days` and the news about this asset in that
+ * time, each with its moves. `events` are grouped events (any asset); `candles` cover at least days + 30.
+ * kind "index" shows the price only: index moves are the baseline for stocks, not linked to single news.
  */
-export function marketView({ symbol, name, days, candles, events, now = Date.now() }) {
+export function marketView({ symbol, name, kind = "crypto", days, candles, events, index = null, now = Date.now() }) {
   const from = now - days * 24 * HOUR;
-  const about = events.filter((e) => assetsFor(e).includes(symbol));
+  const mode = kind === "stock" ? "stock" : "crypto";
+  const about = kind === "index" ? [] : events.filter((e) => assetsFor(e).includes(symbol));
+  const overlapHours = mode === "stock" ? 24 : 4;
   const list = about
     .filter((e) => Date.parse(e.first_seen) >= from)
     .sort((a, b) => Date.parse(a.first_seen) - Date.parse(b.first_seen))
     .map((e) => ({
       id: e.id, title: e.title, title_uk: e.title_uk, first_seen: e.first_seen, max_impact: e.max_impact,
       event_type: e.event_type, article_count: e.article_count, entities: (e.entities || []).slice(0, 4),
-      moves: reaction(candles, Date.parse(e.first_seen), now)?.moves || null,
-      overlaps: overlaps(about, e),
+      moves: reactionFor(mode, candles, Date.parse(e.first_seen), now, index)?.moves || null,
+      overlaps: overlaps(about, e, overlapHours),
     }));
   const shown = candles.filter((c) => c.t >= from);
+  const main = MAIN[mode];
   return {
     symbol,
     name,
+    kind,
     days,
-    source: "Coinbase Exchange, hourly closes (USD)",
+    horizons: HORIZON_SETS[mode],
+    main,
+    overlapHours,
     prices: shown.map((c) => [c.t, c.c]),
     events: list,
-    insights: { ...summarize(list.map((e) => ({ event: e, move: e.moves?.find((m) => m.h === 4) }))), baseRate: baseRate(shown, 4) },
+    insights: {
+      ...summarize(list.map((e) => ({ event: e, move: e.moves?.find((m) => m.h === main.h) }))),
+      baseRate: mode === "stock" ? baseRateBars(shown, main.h) : baseRate(shown, main.h),
+    },
   };
 }
 
-/** The "market after the news" block of one event: one entry per coin it is about. */
-export function eventMarket(event, candlesBySymbol, names, now = Date.now()) {
+/**
+ * The "market after the news" block of one event: one entry per asset it is about.
+ * assets: { SYMBOL: { name, kind } }; index: candles of the market baseline for stock moves.
+ */
+export function eventMarket(event, candlesBySymbol, assets, now = Date.now(), index = null) {
   const t = Date.parse(event.first_seen);
   const out = [];
   for (const symbol of assetsFor(event)) {
     const candles = candlesBySymbol[symbol];
+    const kind = assets[symbol]?.kind === "stock" ? "stock" : "crypto";
     if (!candles?.length || t < candles[0].t + 31 * 24 * HOUR) continue; // too old for a baseline
-    const r = reaction(candles, t, now);
-    if (r) out.push({ symbol, name: names[symbol], ...r, series: around(candles, t, 24, 24) });
+    const r = reactionFor(kind, candles, t, now, index);
+    if (!r) continue;
+    out.push({
+      symbol, name: assets[symbol]?.name || symbol, kind, ...r,
+      series: kind === "stock" ? aroundBars(candles, t) : around(candles, t, 24, 24),
+      window: kind === "stock" ? ["−1 trading day", "+1 trading day"] : ["−24 h", "+24 h"],
+    });
   }
   return out;
 }

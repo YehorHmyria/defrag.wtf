@@ -5,7 +5,7 @@ const Footer = () => (
     <div className="container mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[11px] uppercase text-muted" style={{ letterSpacing: '0.14em' }}>
       <span>defrag · tech news, untangled</span>
       <nav className="flex gap-5" aria-label="Footer">
-        <Link to="/companies" className="hover:text-main">Companies</Link>
+        <Link to="/directory" className="hover:text-main">Directory</Link>
         <Link to="/picks" className="hover:text-main">Picks</Link>
         <Link to="/markets" className="hover:text-main">Markets</Link>
         <Link to="/privacy" className="hover:text-main">Privacy</Link>

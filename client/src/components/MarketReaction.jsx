@@ -6,7 +6,8 @@ const H = 3_600_000;
 const M = { top: 12, right: 8, bottom: 22, left: 8 };
 
 /** Price from a day before to a day after the news, with the news time marked. */
-const AroundChart = ({ series, t, name }) => {
+/** tradingTime (stocks): bars evenly spaced, a news event outside trading hours sits halfway between the closes around it. */
+const AroundChart = ({ series, t, name, window: span = ['−24 h', '+24 h'], done, tradingTime = false }) => {
   const wrap = useRef(null);
   const [w, setW] = useState(520);
   const [hover, setHover] = useState(null);
@@ -21,15 +22,24 @@ const AroundChart = ({ series, t, name }) => {
   if (series.length < 2) return null;
 
   const h = 130;
-  const t0 = series[0][0];
-  const t1 = Math.max(series[series.length - 1][0], t + H);
+  const at = tradingTime
+    ? (v) => {
+      let i = 0;
+      while (i + 1 < series.length && series[i + 1][0] <= v) i++;
+      if (v < series[0][0]) return 0;
+      const d = (v - series[i][0]) / H;
+      return i + (d >= 1 ? 0.5 : d);
+    }
+    : (v) => v;
+  const t0 = at(series[0][0]);
+  const t1 = Math.max(at(series[series.length - 1][0]), at(t) + (tradingTime ? 0.5 : H));
   let lo = Infinity;
   let hi = -Infinity;
   series.forEach(([, c]) => { lo = Math.min(lo, c); hi = Math.max(hi, c); });
   const pad = (hi - lo) * 0.1 || hi * 0.005;
   lo -= pad;
   hi += pad;
-  const x = (v) => M.left + ((v - t0) / (t1 - t0)) * (w - M.left - M.right);
+  const x = (v) => M.left + ((at(v) - t0) / (t1 - t0)) * (w - M.left - M.right);
   const y = (c) => M.top + (1 - (c - lo) / (hi - lo)) * (h - M.top - M.bottom);
   const line = series.map(([tt, c], i) => `${i ? 'L' : 'M'}${x(tt).toFixed(1)},${y(c).toFixed(1)}`).join('');
   const muted = 'rgb(var(--text-muted-rgb))';
@@ -38,7 +48,7 @@ const AroundChart = ({ series, t, name }) => {
     const r = ev.currentTarget.getBoundingClientRect();
     const tt = t0 + ((ev.clientX - r.left - M.left) / (w - M.left - M.right)) * (t1 - t0);
     let best = 0;
-    series.forEach(([st], i) => { if (Math.abs(st - tt) < Math.abs(series[best][0] - tt)) best = i; });
+    series.forEach(([st], i) => { if (Math.abs(at(st) - tt) < Math.abs(at(series[best][0]) - tt)) best = i; });
     setHover(best);
   };
   const hp = hover !== null ? series[hover] : null;
@@ -46,14 +56,14 @@ const AroundChart = ({ series, t, name }) => {
 
   return (
     <div ref={wrap} className="relative">
-      <svg width={w} height={h} role="img" aria-label={`${name} price from a day before to a day after the news`}
+      <svg width={w} height={h} role="img" aria-label={`${name} price from ${span[0].replace('−', '')} before to ${span[1].replace('+', '')} after the news`}
         onPointerMove={onMove} onPointerLeave={() => setHover(null)} style={{ display: 'block', cursor: 'crosshair' }}>
         <line x1={M.left} x2={w - M.right} y1={h - M.bottom} y2={h - M.bottom} stroke="rgb(var(--border-base-rgb))" strokeWidth="1" />
         <line x1={x(t)} x2={x(t)} y1={M.top - 4} y2={h - M.bottom} stroke={muted} strokeWidth="1.5" strokeDasharray="6 4" />
         <text x={x(t) + 5} y={M.top + 4} fontSize="11" fill={muted}>news</text>
-        <text x={M.left} y={h - 6} fontSize="11" fill={muted}>−24 h</text>
+        <text x={M.left} y={h - 6} fontSize="11" fill={muted}>{span[0]}</text>
         <text x={w - M.right} y={h - 6} fontSize="11" fill={muted} textAnchor="end">
-          {series[series.length - 1][0] >= t + 23 * H ? '+24 h' : 'now'}
+          {done ? span[1] : 'now'}
         </text>
         {hp && <line x1={x(hp[0])} x2={x(hp[0])} y1={M.top} y2={h - M.bottom} stroke={muted} strokeWidth="1" />}
         <path d={line} fill="none" stroke="rgb(var(--color-accent-rgb))" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
@@ -64,13 +74,14 @@ const AroundChart = ({ series, t, name }) => {
           style={{ left: Math.min(Math.max(x(hp[0]) - 60, 0), w - 130) }}>
           <div className="font-semibold text-main" style={{ fontVariantNumeric: 'tabular-nums' }}>{money(hp[1])}</div>
           <div className="text-muted">{rel === 0 ? 'hour of the news' : `${rel > 0 ? '+' : '−'}${Math.abs(rel)} h ${rel > 0 ? 'after' : 'before'}`}</div>
+          <div className="text-muted">{new Date(hp[0]).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</div>
         </div>
       )}
     </div>
   );
 };
 
-/** "Market reaction" on an event page: how Bitcoin / Ethereum moved after this news. */
+/** "Market after the news" on an event page: how the coins and stocks this news is about moved after it. */
 const MarketReaction = ({ market, firstSeen }) => {
   if (!market?.length) return null;
   const t = Date.parse(firstSeen);
@@ -86,7 +97,7 @@ const MarketReaction = ({ market, firstSeen }) => {
             <div className="grid grid-cols-3 gap-2">
               {m.moves.map((mv) => (
                 <div key={mv.h} className="border border-base-border px-3 py-2">
-                  <div className="text-[10px] uppercase text-muted" style={{ letterSpacing: '0.12em' }}>{horizonLabel(mv.h)} after</div>
+                  <div className="text-[10px] uppercase text-muted" style={{ letterSpacing: '0.12em' }}>{horizonLabel(mv)} after</div>
                   {mv.pending || mv.ret === null ? (
                     <div className="mt-1 text-sm text-muted">{mv.pending ? 'measuring…' : 'no data'}</div>
                   ) : (
@@ -96,17 +107,19 @@ const MarketReaction = ({ market, firstSeen }) => {
                         <span className="font-heading text-xl leading-none text-main" style={{ fontVariantNumeric: 'tabular-nums' }}>{arrow(mv.ret)} {pct(mv.ret)}</span>
                       </div>
                       <div className="mt-1 text-[11px] leading-snug text-muted">{vsUsual(mv) || '–'}</div>
+                      {mv.mkt !== undefined && <div className="text-[11px] leading-snug text-muted">Nasdaq-100: {pct(mv.mkt)}</div>}
                     </>
                   )}
                 </div>
               ))}
             </div>
-            <div className="mt-3"><AroundChart series={m.series} t={t} name={m.name} /></div>
+            <div className="mt-3"><AroundChart series={m.series} t={t} name={m.name} window={m.window} done={m.moves.every((mv) => !mv.pending)} tradingTime={m.kind === 'stock'} /></div>
           </div>
         ))}
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-muted">
-        Moved at the same time as the news, not necessarily because of it. Hourly Coinbase prices; not financial advice.{' '}
+        Moved at the same time as the news, not necessarily because of it. Hourly prices from{' '}
+        {[...new Set(market.map((m) => (m.kind === 'stock' ? 'Yahoo Finance (trading hours only)' : 'Coinbase')))].join(' and ')}; not financial advice.{' '}
         <Link to="/markets" className="text-accent hover:underline">All news and market moves</Link>
       </p>
     </section>

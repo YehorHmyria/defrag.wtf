@@ -62,7 +62,7 @@ const CompanyPage = ({ slug, lang, saved, onSave, onShowInFeed }) => {
         text={missing ? `Nothing in Defrag mentions “${slug}” in the last ${days} days.` : 'Check your connection and reload the page.'}
       >
         {missing && days < 60 && <button className="chip" onClick={() => setDays(60)}>Look at 60 days</button>}
-        <Link to="/companies" className="chip">All companies</Link>
+        <Link to="/directory" className="chip">Directory</Link>
       </NotFound>
     );
   }
@@ -72,7 +72,7 @@ const CompanyPage = ({ slug, lang, saved, onSave, onShowInFeed }) => {
 
   return (
     <div>
-      <PageCrumbs items={[{ to: '/', label: 'Feed' }, { to: '/companies', label: 'Companies' }, { label: data.name }]} />
+      <PageCrumbs items={[{ to: '/', label: 'Feed' }, { to: '/directory', label: 'Directory' }, { label: data.name }]} />
 
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">

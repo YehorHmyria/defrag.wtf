@@ -15,7 +15,7 @@ import DefragButton from './components/DefragButton';
 import InstallPrompt from './components/InstallPrompt';
 import EventPage from './components/pages/EventPage';
 import CompanyPage from './components/pages/CompanyPage';
-import CompaniesPage from './components/pages/CompaniesPage';
+import DirectoryPage from './components/pages/DirectoryPage';
 import PrivacyPage from './components/pages/PrivacyPage';
 import CoffeedPage from './components/pages/CoffeedPage';
 import MarketsPage from './components/pages/MarketsPage';
@@ -80,9 +80,9 @@ function App() {
     });
   }, [setSaved, saved]);
 
-  /** Header links: home tabs switch in place (leaving a page first); "companies" is a page. */
+  /** Header links: home tabs switch in place (leaving a page first); "directory" is a page. */
   const goTab = (id) => {
-    if (id === 'companies' || id === 'coffeed' || id === 'markets' || id === 'picks') return navigate(`/${id}`);
+    if (id === 'directory' || id === 'coffeed' || id === 'markets' || id === 'picks') return navigate(`/${id}`);
     setTab(id);
     if (onPage) navigate(id === 'feed' ? '/' : `/#${id}`);
   };
@@ -92,7 +92,7 @@ function App() {
     if (onPage) navigate('/');
   };
   const activeTab = route.name === 'home' ? tab
-    : route.name === 'company' || route.name === 'companies' ? 'companies'
+    : route.name === 'company' || route.name === 'directory' ? 'directory'
     : route.name === 'coffeed' ? 'coffeed'
     : route.name === 'markets' ? 'markets'
     : route.name === 'picks' ? 'picks' : null;
@@ -119,7 +119,7 @@ function App() {
           {route.name === 'company' && (
             <CompanyPage key={route.slug} slug={route.slug} lang={lang} saved={saved} onSave={toggleSave} onShowInFeed={openEntity} />
           )}
-          {route.name === 'companies' && <CompaniesPage />}
+          {route.name === 'directory' && <DirectoryPage />}
           {route.name === 'privacy' && <PrivacyPage />}
           {route.name === 'markets' && <MarketsPage lang={lang} />}
           {route.name === 'picks' && <PicksPage lang={lang} stack={stack} onOpenStack={() => setStackOpen(true)} />}

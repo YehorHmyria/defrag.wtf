@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   lastAtOrBefore, priceBefore, priceAfter, usualMove, reaction, around, assetsFor, baseRate, summarize, overlaps,
+  lastEndedBy, reactionBars, aroundBars, reactionFor, marketView, countBySymbol,
 } from "../server/marketstats.js";
+import { parseYahoo } from "../server/markets.js";
 
 const H = 3_600_000;
 const T0 = Date.parse("2026-11-01T00:00:00Z");
@@ -67,7 +69,7 @@ test("coins a news event is about", () => {
   assert.deepEqual(assetsFor(ev("Bitcoin falls after exchange hack")), ["BTC"]);
   assert.deepEqual(assetsFor(ev("Flaw found in SHA-256 implementation")), ["BTC"]);
   assert.deepEqual(assetsFor(ev("Ethereum Pectra upgrade ships")).sort(), ["ETH"]);
-  assert.deepEqual(assetsFor(ev("Coinbase outage", ["Coinbase"])).sort(), ["BTC", "ETH"]);
+  assert.deepEqual(assetsFor(ev("Coinbase outage", ["Coinbase"])).sort(), ["BTC", "COIN", "ETH"]);
   assert.deepEqual(assetsFor(ev("ETH Zurich researchers publish attack on GPUs", ["ETH Zurich"])), []);
   assert.deepEqual(assetsFor(ev("Ethernet switch firmware update", [], ["networking"])), []);
   assert.deepEqual(assetsFor(ev("React 20 released", ["React"])), []);
@@ -99,4 +101,96 @@ test("overlaps: other events within four hours", () => {
   const list = [e("a", "2026-12-01T10:00:00Z"), e("b", "2026-12-01T12:30:00Z"), e("c", "2026-12-01T20:00:00Z")];
   assert.equal(overlaps(list, list[0]), 1);
   assert.equal(overlaps(list, list[2]), 0);
+});
+
+// ---- stocks ---------------------------------------------------------------------
+const M30 = 30 * 60_000;
+/** 40 weekdays of 7 trading-hour bars (9:30..15:30 New York in winter = 14:30..20:30 UTC), last bar 30 min. */
+function stockBars(dropAtBar, start = Date.parse("2026-11-02T14:30:00Z")) {
+  const out = [];
+  let day = 0;
+  for (let d = 0; out.length < 40 * 7; d++) {
+    const t0 = start + d * 24 * H;
+    const wd = new Date(t0).getUTCDay();
+    if (wd === 0 || wd === 6) continue;
+    for (let k = 0; k < 7; k++) {
+      const i = out.length;
+      let c = 100 * (1 + 0.005 * Math.sin(i * 1.7));
+      if (i >= dropAtBar) c *= 0.95;
+      const t = t0 + k * H;
+      out.push({ t, c, e: k === 6 ? t + M30 : t + H });
+    }
+    day++;
+  }
+  return out;
+}
+
+test("stocks: bars count from the last close before the news, overnight gap included", () => {
+  const S = stockBars(30 * 7); // the drop shows in the first bar of day 30
+  const close29 = S[30 * 7 - 1]; // 15:30 bar of day 29, ends 16:00
+  const night = close29.e + 3 * H; // news at 19:00 New York
+  assert.equal(lastEndedBy(S, night), 30 * 7 - 1);
+  const r = reactionBars(S, night, Date.parse("2027-02-01T00:00:00Z"));
+  assert.equal(r.base, close29.c);
+  const [h1, d1, d3] = r.moves;
+  assert.deepEqual([h1.label, d1.label, d3.label], ["1 h", "1 day", "3 days"]);
+  assert.ok(h1.ret < -4, `first trading hour includes the gap: ${h1.ret}`);
+  assert.ok(d1.z <= -4, `z ${d1.z}`);
+  // during the session: the bar that contains the news is not finished, the one before is the base
+  const mid = S[100].t + 20 * 60_000;
+  assert.equal(lastEndedBy(S, mid), 99);
+  // pending while the bars have not happened
+  const p = reactionBars(S, night, S[30 * 7].e); // the first bar of the next session has just ended
+  assert.equal(p.moves[0].pending, false);
+  assert.equal(p.moves[1].pending, true);
+  assert.equal(aroundBars(S, night).length, 14);
+});
+
+test("stocks: the market index moves over the same bars", () => {
+  const S = stockBars(30 * 7);
+  const Q = stockBars(10_000).map((x) => ({ ...x, c: x.c * 3 }));
+  const r = reactionFor("stock", S, S[30 * 7 - 1].e + H, Date.parse("2027-02-01T00:00:00Z"), Q);
+  assert.equal(typeof r.moves[1].mkt, "number");
+  assert.ok(Math.abs(r.moves[1].mkt) < 2);
+  const crypto = reactionFor("crypto", C, NEWS, NOW);
+  assert.deepEqual(crypto.moves.map((m) => m.label), ["1 h", "4 h", "24 h"]);
+});
+
+test("stocks and more coins: which news is about which asset", () => {
+  const ev = (title, entities = [], stack_tags = []) => ({ title, entities, stack_tags });
+  assert.deepEqual(assetsFor(ev("Nvidia CEO Jensen Huang steps down")), ["NVDA"]);
+  assert.deepEqual(assetsFor(ev("Intel cuts 20% of staff", ["Intel"])), ["INTC"]);
+  assert.deepEqual(assetsFor(ev("New threat intel report on ransomware")), [], "intel = intelligence");
+  assert.deepEqual(assetsFor(ev("Price oracle manipulation drains lending protocol")).sort(), [], "oracle = price feed");
+  assert.deepEqual(assetsFor(ev("Meta-analysis of code review studies")), []);
+  assert.deepEqual(assetsFor(ev("Meta releases Llama 5")), ["META"]);
+  assert.deepEqual(assetsFor(ev("Solana validators halt the network")), ["SOL"]);
+  assert.deepEqual(assetsFor(ev("DOGE office asks agencies for data")), [], "DOGE = the US department");
+  assert.deepEqual(assetsFor(ev("AWS us-east-1 outage takes down apps", ["AWS"])), ["AMZN"]);
+  assert.deepEqual(countBySymbol([ev("Nvidia and AMD race"), ev("Nvidia earnings")]), { NVDA: 2, AMD: 1 });
+});
+
+test("markets view: an index shows prices only, a stock uses trading-day horizons", () => {
+  const S = stockBars(30 * 7);
+  const now = Date.parse("2026-12-31T00:00:00Z");
+  const news = [{ id: "a", title: "Nvidia guidance", first_seen: new Date(S[30 * 7 - 1].e + H).toISOString(), event_type: "OTHER", article_count: 2 }];
+  const v = marketView({ symbol: "NVDA", name: "Nvidia", kind: "stock", days: 30, candles: S, events: news, now });
+  assert.equal(v.main.h, 7);
+  assert.equal(v.events.length, 1);
+  assert.equal(v.insights.n, 1);
+  const q = marketView({ symbol: "QQQ", name: "Nasdaq-100", kind: "index", days: 30, candles: S, events: news, now });
+  assert.equal(q.events.length, 0);
+});
+
+test("Yahoo bars: regular sessions only, the last bar ends at the close", () => {
+  const s = (iso) => Date.parse(iso) / 1000;
+  const json = { chart: { result: [{
+    timestamp: [s("2026-12-11T14:30:00Z"), s("2026-12-11T20:30:00Z"), s("2026-12-11T21:00:00Z"), s("2026-12-11T22:00:00Z")],
+    indicators: { quote: [{ close: [100, 101, 101.2, null] }] },
+    meta: { tradingPeriods: [[{ start: s("2026-12-11T14:30:00Z"), end: s("2026-12-11T21:00:00Z") }]] },
+  }] } };
+  const bars = parseYahoo(json);
+  assert.equal(bars.length, 2);
+  assert.equal(bars[1].e, Date.parse("2026-12-11T21:00:00Z"));
+  assert.equal(bars[0].e - bars[0].t, H);
 });

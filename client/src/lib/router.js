@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
  * Tiny path router for the page URLs (the home tabs stay on the hash):
  *   /event/<uuid>[/<slug>]   one event
  *   /company/<slug>          a company or technology
- *   /companies               the ranking
+ *   /directory               companies, products, technologies and people ranked (/companies redirects here)
  *   /privacy                 privacy notice and analytics switch
- *   /markets                 crypto prices next to the news
+ *   /markets                 crypto and tech stock prices next to the news
  *   /picks                   new tools, tips and updates for developers
  *   /coffeed[/<yyyy-mm-dd>]  the morning briefing (current edition or one from the archive)
  */
@@ -16,7 +16,7 @@ export function parseRoute(pathname) {
   if (m) return { name: 'event', id: m[1].toLowerCase() };
   m = p.match(/^\/company\/([^/]+)$/);
   if (m) return { name: 'company', slug: decodeURIComponent(m[1]).toLowerCase() };
-  if (p === '/companies') return { name: 'companies' };
+  if (p === '/directory' || p === '/companies') return { name: 'directory' };
   if (p === '/privacy') return { name: 'privacy' };
   if (p === '/markets') return { name: 'markets' };
   if (p === '/picks') return { name: 'picks' };

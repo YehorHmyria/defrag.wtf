@@ -84,8 +84,8 @@ app.get("/picks", safely(async () => ({
   url: `${SITE}/picks`,
 })));
 app.get("/markets", safely(async () => ({
-  title: "Crypto and the news: how Bitcoin and Ethereum moved after tech news | Defrag",
-  description: "Bitcoin and Ethereum prices with the news that came out at the same time, and how much each move was beyond the usual.",
+  title: "Markets and the news: how crypto and tech stocks moved after tech news | Defrag",
+  description: "Bitcoin, Ethereum and other coins, Nvidia, Apple, Microsoft and other tech stocks next to the news that came out at the same time, and how much each move was beyond the usual.",
   url: `${SITE}/markets`,
 })));
 app.get("/privacy", safely(async () => ({
@@ -93,10 +93,11 @@ app.get("/privacy", safely(async () => ({
   description: "What Defrag collects (EU-hosted usage analytics, no cookies, no ads) and how to switch it off.",
   url: `${SITE}/privacy`,
 })));
-app.get("/companies", safely(async () => ({
-  title: "Companies and technologies in tech news | Defrag",
-  description: "Companies and technologies ranked by how many tech news events mention them, with their latest news.",
-  url: `${SITE}/companies`,
+app.get("/companies", (req, res) => res.redirect(301, "/directory"));
+app.get("/directory", safely(async () => ({
+  title: "Directory: companies, products, technologies and people in tech news | Defrag",
+  description: "Companies, products, technologies and people ranked by how many tech news events mention them, with their latest news.",
+  url: `${SITE}/directory`,
 })));
 
 app.get("/sitemap.xml", async (req, res) => {
@@ -107,7 +108,7 @@ app.get("/sitemap.xml", async (req, res) => {
       `<url><loc>${loc}</loc>${lastmod ? `<lastmod>${lastmod.slice(0, 10)}</lastmod>` : ""}<changefreq>${freq}</changefreq></url>`;
     const urls = [
       url(`${SITE}/`, null, "hourly"),
-      url(`${SITE}/companies`, null, "daily"),
+      url(`${SITE}/directory`, null, "daily"),
       url(`${SITE}/privacy`, null, "yearly"),
       url(`${SITE}/coffeed`, null, "daily"),
       url(`${SITE}/markets`, null, "hourly"),

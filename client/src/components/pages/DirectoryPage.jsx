@@ -9,13 +9,13 @@ import { timeAgo, KIND_LABELS } from '../../lib/format';
 
 const KINDS = [['', 'All'], ['COMPANY', 'Companies'], ['PRODUCT', 'Products'], ['TECH', 'Technologies'], ['PERSON', 'People']];
 
-/** /companies: companies and technologies ranked by the number of events that mention them. */
-const CompaniesPage = () => {
-  const [days, setDays] = useSessionState('defrag_companies_days', 30);
-  const [kind, setKind] = useSessionState('defrag_companies_kind', '');
-  const [q, setQ] = useSessionState('defrag_companies_q', '');
+/** /directory: companies, products, technologies and people ranked by the number of events that mention them. */
+const DirectoryPage = () => {
+  const [days, setDays] = useSessionState('defrag_directory_days', 30);
+  const [kind, setKind] = useSessionState('defrag_directory_kind', '');
+  const [q, setQ] = useSessionState('defrag_directory_q', '');
   const { data, loading, error } = useAsync(() => getEntities({ days, limit: 200, type: kind || undefined }), [days, kind]);
-  usePageTitle('Companies and technologies | Defrag');
+  usePageTitle('Directory: who and what is in the tech news | Defrag');
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -26,11 +26,11 @@ const CompaniesPage = () => {
 
   return (
     <div>
-      <PageCrumbs items={[{ to: '/', label: 'Feed' }, { label: 'Companies' }]} />
+      <PageCrumbs items={[{ to: '/', label: 'Feed' }, { label: 'Directory' }]} />
       <header className="mb-6">
-        <h1 className="font-heading text-4xl leading-none text-main md:text-6xl">Companies</h1>
+        <h1 className="font-heading text-4xl leading-none text-main md:text-6xl">Directory</h1>
         <p className="mt-3 max-w-xl text-sm text-muted">
-          Who is in the tech news right now: companies, products and technologies ranked by how many events mention them.
+          Who and what is in the tech news right now: companies, products, technologies and people ranked by how many events mention them.
         </p>
       </header>
 
@@ -90,4 +90,4 @@ const CompaniesPage = () => {
   );
 };
 
-export default CompaniesPage;
+export default DirectoryPage;

@@ -16,10 +16,11 @@ export const vsUsual = (m, short = false) => {
   if (!m || m.z === null || m.z === undefined) return '';
   const k = Math.abs(m.z);
   if (k < 1) return short ? 'usual range' : 'within the usual range';
-  return short ? `${k.toFixed(1)}× usual` : `${k.toFixed(1)}× the usual ${m.h}h move`;
+  return short ? `${k.toFixed(1)}× usual` : `${k.toFixed(1)}× the usual ${horizonLabel(m)} move`;
 };
 
-export const horizonLabel = (h) => (h === 24 ? '24 h' : `${h} h`);
+/** A move's horizon as the server labels it ("4 h", "1 day"); bare hours for older data. */
+export const horizonLabel = (m) => m?.label || `${m?.h ?? m} h`;
 
 export const money = (x) =>
   x >= 1000 ? `$${Math.round(x).toLocaleString('en-US')}` : `$${x.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;

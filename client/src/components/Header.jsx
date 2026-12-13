@@ -11,7 +11,7 @@ const TABS = [
   { id: 'trends', label: 'Trends' },
   { id: 'ask', label: 'Ask' },
   { id: 'saved', label: 'Saved' },
-  { id: 'companies', label: 'Companies', href: '/companies' },
+  { id: 'directory', label: 'Directory', href: '/directory' },
   { id: 'markets', label: 'Markets', href: '/markets' },
 ];
 
