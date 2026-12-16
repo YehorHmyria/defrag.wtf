@@ -1,7 +1,7 @@
 import Parser from "rss-parser";
 import axios from "axios";
 
-const UA = "Mozilla/5.0 (compatible; DefragBot/2.0; +https://defrag.wtf)";
+const UA = "Mozilla/5.0 (compatible; DefragBot/2.0; +https://defrag.ink)";
 const rss = new Parser({ timeout: 15000, headers: { "User-Agent": UA, Accept: "*/*" } });
 
 /**

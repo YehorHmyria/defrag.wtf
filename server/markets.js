@@ -54,7 +54,7 @@ export const PRICE_SOURCES = {
   index: "Yahoo Finance, hourly closes in regular US trading hours (USD)",
 };
 
-const UA = "defrag.wtf market data";
+const UA = "defrag.ink market data";
 
 // ---- crypto -------------------------------------------------------------------
 async function coinbase(product, startMs, endMs) {

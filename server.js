@@ -5,10 +5,16 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { config } from "./server/config.js";
-import { router, loadEvent, loadEntity, sitemapData, loadEdition, editionDates } from "./server/api.js";
+import { router, loadEvent, loadEntity, loadRelated, loadTopEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, editionDates } from "./server/api.js";
 import { runDefragProcess } from "./server/pipeline.js";
 import { withMeta, describe } from "./server/meta.js";
 import { slugify } from "./server/slug.js";
+import { SOURCES } from "./server/sources.js";
+import { SYMBOLS } from "./server/markets.js";
+import {
+  eventPath, eventBody, companyBody, editionBody, homeBody, directoryBody, picksBody, marketsBody, textBody,
+  jsonLdScript, breadcrumbs, newsArticle, itemList, robotsTxt, llmsTxt,
+} from "./server/seo.js";
 import { ingestProxy } from "./server/ingest.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -26,13 +32,18 @@ app.use(ingestProxy()); // before cors/json: PostHog analytics, passed through u
 app.use(cors());
 app.use(router);
 
-app.use(express.static(path.join(__dirname, "client/dist")));
-
-// ---- page URLs: the app renders them; the server only fills in title and preview tags ----------
+// ---- page URLs: the app renders them; the server fills in the head tags and the page text -------
+const SITE = (process.env.SITE_URL || "https://defrag.ink").replace(/\/$/, "");
+const OG_IMAGE = `${SITE}/og.png`;
 const INDEX = path.join(__dirname, "client/dist/index.html");
-const SITE = (process.env.SITE_URL || "https://defrag.wtf").replace(/\/$/, "");
+
+app.get("/robots.txt", (req, res) => res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(robotsTxt(SITE)));
+app.get("/index.html", (req, res) => res.redirect(301, "/"));
+app.use(express.static(path.join(__dirname, "client/dist"), { index: false }));
+
 let template = null;
-function sendIndex(res, meta) {
+function sendIndex(res, meta, status = 200) {
+  res.status(status);
   try {
     template ??= fs.readFileSync(INDEX, "utf8");
     res.type("html").send(meta ? withMeta(template, meta) : template);
@@ -40,65 +51,170 @@ function sendIndex(res, meta) {
     res.sendFile(INDEX);
   }
 }
-const safely = (load) => async (req, res) => {
-  let meta = null;
-  try { if (config.isConfigured) meta = await load(req); } catch { /* the page still loads, just without preview tags */ }
-  sendIndex(res, meta);
-};
 
-app.get(["/event/:id", "/event/:id/:slug"], safely(async (req) => {
+/** A promise's value, or `fallback` when it fails or takes longer than `ms` (optional page parts). */
+const soft = (promise, ms, fallback) =>
+  Promise.race([Promise.resolve(promise).catch(() => fallback), new Promise((r) => setTimeout(() => r(fallback), ms).unref())]);
+
+const notFound = () => ({
+  title: "Page not found | Defrag",
+  robots: "noindex",
+  body: textBody("Page not found", ["This page does not exist, or the event is older than the 30 days Defrag keeps."]),
+});
+
+/**
+ * A page route: `load` returns its meta (title, description, url, jsonLd, body...), null when the page
+ * does not exist (404), or { redirect } to move to the canonical URL. When the data cannot be loaded
+ * the app still opens, only without the server-side tags.
+ */
+const page = (load) => async (req, res) => {
+  if (!config.isConfigured) return sendIndex(res, null);
+  let meta;
+  try {
+    meta = await load(req);
+  } catch (err) {
+    console.error(`❌ page ${req.path}:`, err.message);
+    return sendIndex(res, null);
+  }
+  if (!meta) return sendIndex(res, notFound(), 404);
+  if (meta.redirect) {
+    const q = req.originalUrl.indexOf("?");
+    return res.redirect(301, meta.redirect + (q >= 0 ? req.originalUrl.slice(q) : ""));
+  }
+  sendIndex(res, { image: OG_IMAGE, ...meta });
+};
+const decodeSafe = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+const crumbs = (...trail) => breadcrumbs(SITE, [["Defrag", "/"], ...trail]);
+
+app.get("/", page(async () => {
+  const [events, editions] = [await soft(loadTopEvents(30), 4000, []), editionDates().slice(0, 7)];
+  return {
+    title: "Defrag: tech news merged into events, with explainable impact scores",
+    description: "Tech news from 12 sources merged into events, with summaries in English and Ukrainian and impact scores computed in code. Morning briefing, markets and a directory of companies.",
+    url: `${SITE}/`,
+    jsonLd: jsonLdScript(SITE, [itemList(SITE, events.map((e) => [e.title, eventPath(e)]))]),
+    body: homeBody(events, editions),
+  };
+}));
+
+app.get(["/event/:id", "/event/:id/:slug"], page(async (req) => {
   const ev = await loadEvent(req.params.id);
-  return ev && {
+  if (!ev) return null;
+  const path_ = eventPath(ev);
+  // old or missing slug (titles can change when articles join the event): move to the canonical URL
+  if (req.params.id !== ev.id || (req.params.slug ?? "") !== decodeSafe(slugify(ev.title))) return { redirect: path_ };
+  const related = await soft(loadRelated(ev), 3000, []);
+  const description = describe(ev.summary) || `${ev.article_count} sources, impact ${ev.max_impact}/100.`;
+  const url = `${SITE}${path_}`;
+  return {
     title: `${ev.title} | Defrag`,
-    description: describe(ev.summary) || `${ev.article_count} sources, impact ${ev.max_impact}/100.`,
-    url: `${SITE}/event/${ev.id}/${slugify(ev.title)}`,
+    description,
+    url,
     type: "article",
+    jsonLd: jsonLdScript(SITE, [
+      newsArticle(SITE, {
+        url, headline: ev.title, description, published: ev.first_seen, modified: ev.last_seen, section: ev.event_type,
+        about: ev.entities || [], sources: (ev.articles || []).map((a) => a.url).filter(Boolean),
+      }),
+      crumbs([ev.title, path_]),
+    ]),
+    body: eventBody(ev, related),
   };
 }));
-app.get("/company/:slug", safely(async (req) => {
-  const page = await loadEntity(req.params.slug);
-  return page && {
-    title: `${page.name} news: ${page.count} event${page.count === 1 ? "" : "s"} in ${page.days} days | Defrag`,
-    description: `Latest ${page.name} news from 12 tech sources, merged into events with explainable impact scores` +
-      (page.types.length ? `: ${page.types.slice(0, 3).map((t) => t.type.toLowerCase()).join(", ")}.` : "."),
-    url: `${SITE}/company/${page.slug}`,
+
+app.get("/company/:slug", page(async (req) => {
+  const p = await loadEntity(req.params.slug);
+  if (!p) return null;
+  const url = `${SITE}/company/${encodeURIComponent(p.slug)}`;
+  const title = `${p.name} news: ${p.count} event${p.count === 1 ? "" : "s"} in ${p.days} days | Defrag`;
+  return {
+    title,
+    description: `Latest ${p.name} news from 12 tech sources, merged into events with explainable impact scores` +
+      (p.types.length ? `: ${p.types.slice(0, 3).map((t) => t.type.toLowerCase()).join(", ")}.` : "."),
+    url,
+    jsonLd: jsonLdScript(SITE, [
+      { "@type": "CollectionPage", name: title, url, about: { "@type": "Thing", name: p.name }, mainEntity: itemList(SITE, p.events.slice(0, 20).map((e) => [e.title, eventPath(e)])) },
+      crumbs(["Directory", "/directory"], [p.name, `/company/${encodeURIComponent(p.slug)}`]),
+    ]),
+    body: companyBody(p),
   };
 }));
+
 const longDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-app.get(["/coffeed", "/coffeed/:date"], safely(async (req) => {
+app.get(["/coffeed", "/coffeed/:date"], page(async (req) => {
   const ed = await loadEdition(req.params.date);
   if (!ed) return null;
   const items = [ed.lead, ...ed.top].filter(Boolean);
+  const heading = `Coffeed No. ${ed.issue}, ${longDate(ed.date)}: the morning tech briefing`;
+  const description = items.length
+    ? `${items[0].title}${items.length > 1 ? `, and ${items.length - 1 + ed.quick.length} more stories` : ""}. ${ed.readMinutes} min with your coffee.`
+    : "The morning tech briefing: what happened overnight, in a few minutes.";
+  const path_ = req.params.date ? `/coffeed/${ed.date}` : "/coffeed";
   return {
-    title: `Coffeed No. ${ed.issue}, ${longDate(ed.date)}: the morning tech briefing | Defrag`,
-    description: items.length
-      ? `${items[0].title}${items.length > 1 ? `, and ${items.length - 1 + ed.quick.length} more stories` : ""}. ${ed.readMinutes} min with your coffee.`
-      : "The morning tech briefing: what happened overnight, in a few minutes.",
-    url: `${SITE}/coffeed/${ed.date}`,
+    title: `${heading} | Defrag`,
+    description,
+    url: `${SITE}${path_}`,
     type: "article",
+    jsonLd: jsonLdScript(SITE, [
+      newsArticle(SITE, {
+        url: `${SITE}/coffeed/${ed.date}`, headline: heading, description, published: ed.to, section: "Briefing",
+        sources: items.map((e) => `${SITE}${eventPath(e)}`),
+      }),
+      crumbs(["Coffeed", "/coffeed"], ...(req.params.date ? [[`No. ${ed.issue}`, path_]] : [])),
+    ]),
+    body: editionBody(ed, heading),
   };
 }));
-app.get("/picks", safely(async () => ({
-  title: "Picks: new developer tools, tips and updates this week | Defrag",
-  description: "New tools, practical tips and new features in tools developers use, picked from Show HN, Console.dev, Simon Willison, Lobsters, dev.to, Hugging Face and the GitHub Changelog.",
-  url: `${SITE}/picks`,
-})));
-app.get("/markets", safely(async () => ({
+
+app.get("/picks", page(async () => {
+  const { items } = await soft(loadPicks(), 3000, { items: [] });
+  return {
+    title: "Picks: new developer tools, tips and updates this week | Defrag",
+    description: "New tools, practical tips and new features in tools developers use, picked from Show HN, Console.dev, Simon Willison, Lobsters, dev.to, Hugging Face and the GitHub Changelog.",
+    url: `${SITE}/picks`,
+    jsonLd: jsonLdScript(SITE, [crumbs(["Picks", "/picks"])]),
+    body: picksBody(items.slice(0, 40)),
+  };
+}));
+app.get("/markets", page(async () => ({
   title: "Markets and the news: how crypto and tech stocks moved after tech news | Defrag",
   description: "Bitcoin, Ethereum and other coins, Nvidia, Apple, Microsoft and other tech stocks next to the news that came out at the same time, and how much each move was beyond the usual.",
   url: `${SITE}/markets`,
+  jsonLd: jsonLdScript(SITE, [crumbs(["Markets", "/markets"])]),
+  body: marketsBody(SYMBOLS),
 })));
-app.get("/privacy", safely(async () => ({
+app.get("/privacy", page(async () => ({
   title: "Privacy | Defrag",
   description: "What Defrag collects (EU-hosted usage analytics, no cookies, no ads) and how to switch it off.",
   url: `${SITE}/privacy`,
+  body: textBody("Privacy", [
+    "Defrag counts visits with EU-hosted usage analytics. It sets no cookies and shows no ads.",
+    "You can switch the analytics off on this page; the choice is kept in your browser.",
+  ]),
 })));
 app.get("/companies", (req, res) => res.redirect(301, "/directory"));
-app.get("/directory", safely(async () => ({
-  title: "Directory: companies, products, technologies and people in tech news | Defrag",
-  description: "Companies, products, technologies and people ranked by how many tech news events mention them, with their latest news.",
-  url: `${SITE}/directory`,
-})));
+app.get("/directory", page(async () => {
+  const entities = await soft(loadTopEntities(100), 4000, []);
+  const title = "Directory: companies, products, technologies and people in tech news | Defrag";
+  return {
+    title,
+    description: "Companies, products, technologies and people ranked by how many tech news events mention them, with their latest news.",
+    url: `${SITE}/directory`,
+    jsonLd: jsonLdScript(SITE, [
+      { "@type": "CollectionPage", name: title, url: `${SITE}/directory`, mainEntity: itemList(SITE, entities.slice(0, 50).map((e) => [e.name, `/company/${encodeURIComponent(e.slug)}`])) },
+      crumbs(["Directory", "/directory"]),
+    ]),
+    body: directoryBody(entities),
+  };
+}));
+
+app.get("/llms.txt", async (req, res) => {
+  const [events, entities] = config.isConfigured
+    ? await Promise.all([soft(loadTopEvents(15), 4000, []), soft(loadTopEntities(30), 4000, [])])
+    : [[], []];
+  res.type("text/plain").set("Cache-Control", "public, max-age=1800")
+    .send(llmsTxt(SITE, { sources: SOURCES.map((s) => s.name), editions: editionDates().slice(0, 7), entities, events }));
+});
 
 app.get("/sitemap.xml", async (req, res) => {
   if (!config.isConfigured) return res.status(503).type("text/plain").send("Service not configured");
@@ -125,7 +241,7 @@ app.get("/sitemap.xml", async (req, res) => {
   }
 });
 
-app.get("*", (req, res) => sendIndex(res, null));
+app.get("*", (req, res) => sendIndex(res, notFound(), 404));
 
 if (config.isConfigured) {
   cron.schedule(config.ingestCron, () => {

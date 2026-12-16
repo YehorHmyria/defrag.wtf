@@ -6,7 +6,7 @@ export async function scrapeArticleContent(url) {
     const response = await axios.get(url, {
       timeout: 10000,
       maxContentLength: 3 * 1024 * 1024,
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; DefragBot/2.0; +https://defrag.wtf)" },
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; DefragBot/2.0; +https://defrag.ink)" },
     });
     const $ = cheerio.load(response.data);
     $("script, style, nav, header, footer, iframe, aside, .ad, .advertisement, .social-share").remove();

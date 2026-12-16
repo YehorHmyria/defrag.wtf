@@ -274,6 +274,27 @@ export async function loadEvent(id) {
   })();
 }
 
+/** Events of the last 7 days that share entities with this one (event page, server-rendered text). */
+export async function loadRelated(event) {
+  const recent = await cached("win:7", 45_000, () => fetchWindow(7 * 24))();
+  return relatedEvents(groupEvents(recent), event);
+}
+
+/** The home page's top events: signal events of the last 2 days, highest impact first. */
+export async function loadTopEvents(limit = 30) {
+  const articles = await cached("win:2", 45_000, () => fetchWindow(2 * 24))();
+  return groupEvents(articles)
+    .filter((e) => e.max_impact >= 70)
+    .sort((a, b) => b.max_impact - a.max_impact || new Date(b.last_seen) - new Date(a.last_seen))
+    .slice(0, limit);
+}
+
+/** Top entities of the last 30 days (directory page text, llms.txt). */
+export async function loadTopEntities(limit = 100) {
+  const articles = await entityWindow(30);
+  return cached(`entities:30:${limit}:`, 120_000, async () => rankEntities(articles, { limit }))();
+}
+
 /** Company / technology page data for the last `days`, or null. Also used for link previews. */
 export async function loadEntity(slug, days = 30) {
   const s = String(slug || "").toLowerCase().slice(0, 80);
@@ -330,8 +351,11 @@ export function editionDates() {
   return out;
 }
 
+/** Current picks with model descriptions (also the picks page text). */
+export const loadPicks = () => getPicks({ describe: describePicks });
+
 router.get("/api/picks", guard(async (req, res) => {
-  res.json(await getPicks({ describe: describePicks }));
+  res.json(await loadPicks());
 }));
 
 router.get("/api/coffeed", guard(async (req, res) => {
@@ -390,9 +414,8 @@ router.get("/api/markets", guard(async (req, res) => {
 router.get("/api/event/:id", guard(async (req, res) => {
   const event = await loadEvent(req.params.id);
   if (!event) return res.status(404).json({ error: "Event not found" });
-  const recent = await cached("win:7", 45_000, () => fetchWindow(7 * 24))();
   const market = await cached(`market:${event.id}`, 10 * 60_000, () => marketReaction(event))();
-  res.json({ event, related: relatedEvents(groupEvents(recent), event), market });
+  res.json({ event, related: await loadRelated(event), market });
 }));
 
 router.get("/api/entity/:slug", guard(async (req, res) => {

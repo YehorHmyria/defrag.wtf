@@ -8,7 +8,7 @@
  */
 import Parser from "rss-parser";
 
-const UA = "Mozilla/5.0 (compatible; DefragBot/2.0; +https://defrag.wtf)";
+const UA = "Mozilla/5.0 (compatible; DefragBot/2.0; +https://defrag.ink)";
 const rss = new Parser({ timeout: 15000, headers: { "User-Agent": UA, Accept: "*/*" } });
 const DAY = 86_400_000;
 export const WINDOW_DAYS = 7;
