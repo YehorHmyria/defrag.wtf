@@ -24,6 +24,20 @@ export const config = {
   maxPerRun: Number(env.MAX_PER_RUN) || 60,
   concurrency: Number(env.CONCURRENCY) || 3,
   llmMinIntervalMs: Number(env.LLM_MIN_INTERVAL_MS) || 2500,
+  // Groq free tier, per model: 100 requests/day, 200K tokens/day, 8K tokens/minute (rolling windows).
+  llmDailyRequests: Number(env.LLM_DAILY_REQUESTS) || 100,
+  llmDailyTokens: Number(env.LLM_DAILY_TOKENS) || 200000,
+  llmTpm: Number(env.LLM_TPM) || 8000,
+  // part of the daily bucket kept for the live Ask Defrag endpoint (same model); ingestion stops before it
+  askReserveRequests: Number(env.ASK_RESERVE_REQUESTS ?? 15),
+  askReserveTokens: Number(env.ASK_RESERVE_TOKENS ?? 30000),
+  // several articles per extraction request: fewer requests and the prompt is paid once per batch
+  llmBatchSize: Math.max(1, Number(env.LLM_BATCH_SIZE) || 4),
+  // planning estimate of tokens per article in a batch (prompt share + article + JSON answer incl. Ukrainian)
+  llmTokensPerArticle: Number(env.LLM_TOKENS_PER_ARTICLE) || 1300,
+  // a single run may take at most this multiple of the average per-run share of the daily budget
+  runsPerDay: Number(env.RUNS_PER_DAY) || 8,
+  runShare: Number(env.RUN_SHARE) || 1.5,
   windowHours: Number(env.WINDOW_HOURS) || 48,
   clusterWindowHours: 72,
 };

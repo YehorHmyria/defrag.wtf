@@ -8,6 +8,7 @@ import { computeCredibility } from "./scoring.js";
 import { answerFromContext, describePicks } from "./ai.js";
 import { getPicks, tipOfDay } from "./picks.js";
 import { runDefragProcess, runState } from "./pipeline.js";
+import { budgetSnapshot } from "./budget.js";
 import { buildEventMap } from "./eventmap.js";
 import { checkQuestion, isGrounded, createDailyQuota, REFUSAL, SERVICE_ANSWER } from "./askguard.js";
 import { entityPage, indexEntities, rankEntities, relatedEvents } from "./entities.js";
@@ -505,7 +506,8 @@ router.get("/api/stats", guard(async (req, res) => {
       running: runState.running,
     };
   })();
-  res.json(data);
+  // the LLM budget is live (not part of the 60 s cache)
+  res.json({ ...data, llm_budget: { ...budgetSnapshot(), last_quota_stop: runState.lastQuota } });
 }));
 
 router.get("/api/sources", (req, res) =>
