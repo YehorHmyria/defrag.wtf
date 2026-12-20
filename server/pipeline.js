@@ -3,11 +3,42 @@ import { config } from "./config.js";
 import { supabase } from "./db.js";
 import { fetchAllSources } from "./sources.js";
 import { scrapeArticleContent } from "./scrape.js";
-import { extractFeatures, extractAdvisory } from "./ai.js";
+import { extractBatch, extractAdvisory, estimateTokens } from "./ai.js";
+import { budgetFor } from "./budget.js";
 import { computeImpact, extractCves } from "./scoring.js";
 import { ClusterIndex } from "./cluster.js";
 
-export const runState = { running: false, lastRun: null, lastReport: null };
+export const runState = { running: false, lastRun: null, lastReport: null, lastQuota: null };
+
+/** Titles that are not news for developers: not worth one of ~130 daily LLM slots. */
+const LOW_VALUE_TITLE = /^\s*(podcast|webinar|sponsored|advertorial|giveaway)\b|\b(best|top)\b.{0,40}\bdeals?\b|\bhow to watch\b|\bwho is hiring\b|\bweekly (links|roundup)\b|\bpromo codes?\b/i;
+export const isLowValue = (item) => !item.advisory && LOW_VALUE_TITLE.test(item.title || "");
+
+/**
+ * How many articles this run may send to the LLM: what is left of the daily budget (without the reserve for
+ * Ask Defrag), and at most runShare times the average per-run share, so the first run of the day cannot eat the
+ * whole day's budget and leave the later runs with nothing.
+ */
+export function llmAllowance({ requestsLeft, tokensLeft, blocked = false, perArticle, batchSize, dailyTokens, runsPerDay, runShare }) {
+  if (blocked) return 0;
+  const byTokens = Math.floor(tokensLeft / perArticle);
+  const byRequests = requestsLeft * batchSize;
+  const perRun = Math.ceil((runShare * Math.floor(dailyTokens / perArticle)) / runsPerDay);
+  return Math.max(0, Math.min(byTokens, byRequests, perRun));
+}
+
+/** Structured advisories need no LLM and go first; then the fair round-robin order, cut to what the budget allows. */
+export function selectForRun(balanced, allowedLlm) {
+  const advisories = balanced.filter((i) => i.advisory);
+  const rest = balanced.filter((i) => !i.advisory);
+  return { queue: [...advisories, ...rest.slice(0, allowedLlm)], deferred: Math.max(0, rest.length - allowedLlm) };
+}
+
+export const chunk = (list, size) => {
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+};
 
 /** Round-robin across sources so one chatty feed can't starve the others. */
 function balance(items, limit) {
@@ -45,24 +76,10 @@ async function loadClusterIndex() {
   return new ClusterIndex(data || []);
 }
 
-async function processItem(item, index, stats) {
+/** Scores, clusters and stores one item whose features are known. */
+async function saveItem(item, features, text, index, stats) {
   const src = item.source;
-  let features;
-  if (item.advisory) {
-    features = extractAdvisory(item.advisory);
-  } else {
-    const text = await scrapeArticleContent(item.link);
-    if (text.length < 100) {
-      stats.skipped++;
-      return;
-    }
-    features = await extractFeatures(text, item.title, src.name);
-    if (!features) {
-      stats.errors++;
-      return;
-    }
-    features.cve_ids = extractCves(`${item.title} ${text.substring(0, 4000)}`);
-  }
+  if (text) features.cve_ids = extractCves(`${item.title} ${text.substring(0, 4000)}`);
   const cveIds = features.cve_ids ?? extractCves(item.title);
 
   const { score, breakdown } = computeImpact({
@@ -95,8 +112,6 @@ async function processItem(item, index, stats) {
 
   const probe = { title: row.title, entities: row.entities, cve_ids: row.cve_ids };
   row.event_id = index.match(probe) || randomUUID();
-  // Register in the index synchronously (before the awaited insert) so that
-  // concurrent workers see this item and cluster into the same event.
   index.add({ ...probe, id: null, event_id: row.event_id });
 
   const { error } = await supabase.from("defrag_articles").insert([row]);
@@ -112,6 +127,12 @@ async function processItem(item, index, stats) {
   console.log(`   ✅ [${src.name}] ${row.title} (${row.event_type}, impact ${score})`);
 }
 
+/** Does the daily budget (minus the reserve for Ask Defrag) cover another extraction request of about `tokens`? */
+function ingestBudgetAllows(budget, tokens) {
+  const left = budget.remaining().ingest;
+  return !budget.blockedForSec() && left.requests >= 1 && left.tokens >= tokens;
+}
+
 export async function runDefragProcess() {
   if (runState.running) {
     console.log("⏭️  Ingestion already running, skipping");
@@ -119,7 +140,9 @@ export async function runDefragProcess() {
   }
   runState.running = true;
   const started = Date.now();
-  const stats = { fetched: 0, fresh: 0, queued: 0, saved: 0, duplicates: 0, skipped: 0, errors: 0 };
+  const stats = { fetched: 0, fresh: 0, filtered: 0, queued: 0, saved: 0, duplicates: 0, skipped: 0, errors: 0, deferred: 0, llm_requests: 0, quota: null };
+  const budget = budgetFor(config.groqModel);
+  const requestsBefore = budget.used().requests;
 
   try {
     console.log("\n🔧 Starting ingestion...");
@@ -132,25 +155,110 @@ export async function runDefragProcess() {
     const fresh = recent.filter((i) => !known.has(i.link));
     stats.fresh = fresh.length;
 
-    const queue = balance(fresh, config.maxPerRun);
+    const worthIt = fresh.filter((i) => !isLowValue(i));
+    stats.filtered = fresh.length - worthIt.length;
+
+    const left = budget.remaining().ingest;
+    const allowed = llmAllowance({
+      requestsLeft: left.requests,
+      tokensLeft: left.tokens,
+      blocked: budget.blockedForSec() > 0,
+      perArticle: config.llmTokensPerArticle,
+      batchSize: config.llmBatchSize,
+      dailyTokens: config.llmDailyTokens - config.askReserveTokens,
+      runsPerDay: config.runsPerDay,
+      runShare: config.runShare,
+    });
+    const balanced = balance(worthIt, config.maxPerRun);
+    const { queue, deferred } = selectForRun(balanced, allowed);
     stats.queued = queue.length;
-    console.log(`   ${items.length} fetched → ${fresh.length} new → ${queue.length} queued`);
+    stats.deferred = deferred;
+    console.log(
+      `   ${items.length} fetched → ${fresh.length} new (${stats.filtered} low-value skipped) → ${queue.length} queued` +
+        `, LLM budget left: ${left.requests} req / ${left.tokens} tokens, this run may use ${allowed} articles` +
+        (deferred ? `, ${deferred} deferred to next run` : "")
+    );
+
+    if (allowed === 0 && deferred) {
+      const why = budget.blockedForSec() ? `Groq ${budget.blockedReason} limit, free again in ~${Math.ceil(budget.blockedForSec() / 60)} min` : "daily LLM budget used";
+      stats.quota = { kind: budget.blockedForSec() ? budget.blockedReason : "BUDGET", retry_after_s: budget.blockedForSec() || null };
+      runState.lastQuota = { at: new Date().toISOString(), ...stats.quota };
+      console.warn(`⛔ ${why}: no articles sent to the LLM, ${deferred} left for the next run`);
+    }
 
     const index = await loadClusterIndex();
+
+    // 1. scrape (parallel); advisories need no scraping and no LLM
+    const ready = []; // { item, text }
     let cursor = 0;
-    const worker = async () => {
+    const scraper = async () => {
       while (cursor < queue.length) {
         const item = queue[cursor++];
         try {
-          await processItem(item, index, stats);
+          if (item.advisory) {
+            await saveItem(item, extractAdvisory(item.advisory), null, index, stats);
+            continue;
+          }
+          const text = await scrapeArticleContent(item.link);
+          if (text.length < 100) stats.skipped++;
+          else ready.push({ item, text });
         } catch (err) {
           console.error("   ❌ Item failed:", err.message);
           stats.errors++;
         }
       }
     };
-    await Promise.all(Array.from({ length: config.concurrency }, worker));
+    await Promise.all(Array.from({ length: config.concurrency }, scraper));
 
+    // 2. extract in batches, one request per config.llmBatchSize articles, until the budget or the quota says stop
+    const batches = chunk(ready, config.llmBatchSize);
+    for (let b = 0; b < batches.length; b++) {
+      const batch = batches[b];
+      const estimate = batch.reduce((sum, r) => sum + estimateTokens(r.text.slice(0, 2200)) + 580, 0);
+      let stopReason = null;
+      let handled = false; // this batch was sent (its articles are saved, failed or counted as deferred)
+      if (!ingestBudgetAllows(budget, estimate)) stopReason = "daily LLM budget reached";
+      else {
+        let result;
+        try {
+          result = await extractBatch(
+            batch.map((r) => ({ text: r.text, title: r.item.title, source: r.item.source.name })),
+            { canContinue: () => ingestBudgetAllows(budget, config.llmTokensPerArticle) }
+          );
+        } catch (err) {
+          console.error("   ❌ Batch failed:", err.message);
+          stats.errors += batch.length;
+          continue;
+        }
+        handled = true;
+        for (let i = 0; i < batch.length; i++) {
+          const features = result.results[i];
+          try {
+            if (features) await saveItem(batch[i].item, features, batch[i].text, index, stats);
+            else if (features === null) stats.errors++;
+            else stats.deferred++; // not attempted: stays unsaved, the next run picks it up
+          } catch (err) {
+            console.error("   ❌ Item failed:", err.message);
+            stats.errors++;
+          }
+        }
+        if (result.quota) {
+          stopReason = `Groq ${result.quota.quotaKind || "quota"} limit on ${result.quota.model}`;
+          stats.quota = { kind: result.quota.quotaKind, retry_after_s: result.quota.retryAfterSec ?? null };
+        }
+      }
+      if (stopReason) {
+        const remaining = batches.slice(b + (handled ? 1 : 0)).reduce((n, x) => n + x.length, 0);
+        stats.deferred += remaining;
+        if (!stats.quota) stats.quota = { kind: "BUDGET", retry_after_s: null };
+        runState.lastQuota = { at: new Date().toISOString(), ...stats.quota };
+        console.warn(`⛔ ${stopReason}: stopping extraction, ${stats.deferred} articles left for the next run` +
+          (stats.quota.retry_after_s ? ` (Groq asks to wait ${Math.round(stats.quota.retry_after_s / 60)} min)` : ""));
+        break;
+      }
+    }
+
+    stats.llm_requests = budget.used().requests - requestsBefore;
     stats.duration_s = Number(((Date.now() - started) / 1000).toFixed(1));
     runState.lastReport = { stats, sources: report };
     console.log("✨ Ingestion complete:", stats);
