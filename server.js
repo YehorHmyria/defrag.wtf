@@ -5,7 +5,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { config } from "./server/config.js";
-import { router, loadEvent, loadEntity, loadRelated, loadTopEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, editionDates } from "./server/api.js";
+import { router, loadEvent, loadEntity, loadEntitySlugs, loadRelated, loadTopEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, editionDates } from "./server/api.js";
 import { runDefragProcess } from "./server/pipeline.js";
 import { withMeta, describe } from "./server/meta.js";
 import { slugify } from "./server/slug.js";
@@ -103,7 +103,7 @@ app.get(["/event/:id", "/event/:id/:slug"], page(async (req) => {
   const path_ = eventPath(ev);
   // old or missing slug (titles can change when articles join the event): move to the canonical URL
   if (req.params.id !== ev.id || (req.params.slug ?? "") !== decodeSafe(slugify(ev.title))) return { redirect: path_ };
-  const related = await soft(loadRelated(ev), 3000, []);
+  const [related, pages] = await Promise.all([soft(loadRelated(ev), 3000, []), soft(loadEntitySlugs(), 3000, null)]);
   const description = describe(ev.summary) || `${ev.article_count} sources, impact ${ev.max_impact}/100.`;
   const url = `${SITE}${path_}`;
   return {
@@ -118,13 +118,17 @@ app.get(["/event/:id", "/event/:id/:slug"], page(async (req) => {
       }),
       crumbs([ev.title, path_]),
     ]),
-    body: eventBody(ev, related),
+    body: eventBody(ev, related, pages),
   };
 }));
 
 app.get("/company/:slug", page(async (req) => {
   const p = await loadEntity(req.params.slug);
-  if (!p) return null;
+  if (!p) {
+    // a name instead of a slug ("/company/Next.js"): move to the slug's page when it exists
+    const slug = slugify(req.params.slug);
+    return slug && slug !== req.params.slug && (await loadEntity(slug)) ? { redirect: `/company/${encodeURIComponent(slug)}` } : null;
+  }
   const url = `${SITE}/company/${encodeURIComponent(p.slug)}`;
   const title = `${p.name} news: ${p.count} event${p.count === 1 ? "" : "s"} in ${p.days} days | Defrag`;
   return {

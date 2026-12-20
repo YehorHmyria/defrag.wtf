@@ -46,7 +46,8 @@ function eventItem(e, { withSummary = false } = {}) {
   return `${link(eventPath(e), e.title)} <small>(${meta})</small>${text}`;
 }
 
-export function eventBody(e, related = []) {
+/** `pages`: slugs that have a company page (others are shown as plain text); null links every name. */
+export function eventBody(e, related = [], pages = null) {
   const uk = e.title_uk || e.summary_uk
     ? `<section lang="uk"><h2>Українською</h2>${e.title_uk ? `<p><strong>${esc(e.title_uk)}</strong></p>` : ""}${list(facts(e.summary_uk).map(esc))}</section>`
     : "";
@@ -57,7 +58,7 @@ export function eventBody(e, related = []) {
     `<p>${esc(e.event_type || e.short_tag || "")} · impact ${e.max_impact}/100 · ${e.article_count} source${e.article_count === 1 ? "" : "s"} · first seen ${when(e.first_seen)}</p>` +
     list(facts(e.summary).map(esc)) + uk +
     (sources.length ? `<h2>Sources</h2>${list(sources)}` : "") +
-    (e.entities?.length ? `<h2>Mentioned</h2>${list(e.entities.map((n) => link(companyPath(n), n)))}` : "") +
+    (e.entities?.length ? `<h2>Mentioned</h2>${list(e.entities.map((n) => (!pages || pages.has(slugify(n)) ? link(companyPath(n), n) : esc(n))))}` : "") +
     (e.cve_ids?.length ? `<h2>CVE</h2>${list(e.cve_ids.map(esc))}` : "") +
     (related.length ? `<h2>Related events</h2>${list(related.map((r) => eventItem(r)))}` : "") +
     `</article>`,

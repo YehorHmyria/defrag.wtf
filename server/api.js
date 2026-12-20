@@ -1,6 +1,7 @@
 import express from "express";
 import crypto from "crypto";
 import { config } from "./config.js";
+import { createCache } from "./cache.js";
 import { supabase } from "./db.js";
 import { SOURCES, trustByName, kindByName } from "./sources.js";
 import { computeCredibility } from "./scoring.js";
@@ -9,7 +10,7 @@ import { getPicks, tipOfDay } from "./picks.js";
 import { runDefragProcess, runState } from "./pipeline.js";
 import { buildEventMap } from "./eventmap.js";
 import { checkQuestion, isGrounded, createDailyQuota, REFUSAL, SERVICE_ANSWER } from "./askguard.js";
-import { entityPage, rankEntities, relatedEvents } from "./entities.js";
+import { entityPage, indexEntities, rankEntities, relatedEvents } from "./entities.js";
 import { SYMBOLS, PRICE_SOURCES, MARKET_INDEX, getCandles } from "./markets.js";
 import { assetsFor, countBySymbol, marketView, eventMarket } from "./marketstats.js";
 import { buildEdition, resolveEditionDate, currentEditionDate, editionWindow, neighbours, ARCHIVE_DAYS } from "./coffeed.js";
@@ -23,15 +24,8 @@ const COLS =
 const hoursAgo = (h) => new Date(Date.now() - h * 3600 * 1000).toISOString();
 const clampInt = (v, def, lo, hi) => Math.max(lo, Math.min(hi, parseInt(v) || def));
 
-// ---- tiny TTL cache (protects Supabase from refresh storms) ----------------
-const cache = new Map();
-const cached = (key, ttlMs, fn) => async () => {
-  const hit = cache.get(key);
-  if (hit && hit.exp > Date.now()) return hit.value;
-  const value = await fn();
-  cache.set(key, { value, exp: Date.now() + ttlMs });
-  return value;
-};
+// ---- cache (one load per key, stale-while-revalidate; see cache.js) ---------
+const { cached } = createCache();
 
 // ---- helpers ---------------------------------------------------------------
 const parseStack = (s) =>
@@ -256,7 +250,14 @@ router.get("/api/map", guard(async (req, res) => {
 
 // ---- event and entity pages ------------------------------------------------
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const entityWindow = (days) => cached(`entwin:${days}`, 60_000, () => fetchWindow(days * 24, 2000))();
+// every article of the window: one request returns at most 1000 rows, which covered only about a week
+const entityWindow = (days) => cached(`entwin:${days}`, 10 * 60_000, () => fetchAll(days * 24))();
+
+/** Slugs that have a company page now (the 30-day window), so pages link only to those. */
+export async function loadEntitySlugs() {
+  const articles = await entityWindow(30);
+  return cached("entity-slugs:30", 10 * 60_000, async () => new Set(indexEntities(articles).map((e) => e.slug)))();
+}
 
 /** One event by id (all its articles, any age), or null. Also used by server.js for link previews. */
 export async function loadEvent(id) {

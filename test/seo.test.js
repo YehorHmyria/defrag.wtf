@@ -55,6 +55,10 @@ test("seo: event text has the facts, Ukrainian part, sources, entity links and r
   assert.ok(body.includes(`href="/event/11111111-2222-3333-4444-555555555555/related-one"`));
   assert.ok(body.includes('<time datetime="2026-12-16T11:45:00.000Z">'));
   assert.equal(eventPath(event), "/event/e9167e7b-7a5d-4001-963c-2f5c5c09706e/meta-misses-2-1-gw-goal");
+  // only names that have a company page are links
+  const some = eventBody(event, [], new Set(["meta"]));
+  assert.ok(some.includes('<a href="/company/meta">Meta</a>'));
+  assert.ok(some.includes("<li>C++</li>") && !some.includes('href="/company/c-plus-plus"'));
 });
 
 test("seo: list pages link to their items", () => {
