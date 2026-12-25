@@ -3,7 +3,7 @@ import LoadingState from './LoadingState';
 import { Radar } from 'lucide-react';
 import { tr } from '../lib/i18n';
 
-const RadarView = ({ radar, stack, lang, saved, onSave, onOpenStack }) => {
+const RadarView = ({ radar, stack, lang, saved, onSave, onOpenStack, signedOut }) => {
   const { data, loading, error } = radar;
 
   if (!stack.length) {
@@ -14,7 +14,7 @@ const RadarView = ({ radar, stack, lang, saved, onSave, onOpenStack }) => {
         <p className="text-muted max-w-md mx-auto mb-6 text-sm">
           {tr('Tell Defrag what you build with. It will flag only the vulnerabilities, deprecations and outages that touch your stack.')}
         </p>
-        <button className="btn-dedsec" onClick={onOpenStack}>{tr('Set up my stack')}</button>
+        <button className="btn-dedsec" onClick={onOpenStack}>{signedOut ? tr('Sign in') : tr('Set up my stack')}</button>
       </div>
     );
   }

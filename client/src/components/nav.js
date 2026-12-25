@@ -7,7 +7,7 @@ export const TABS = [
   { id: 'feed', label: 'Feed', main: true },
   { id: 'coffeed', label: 'Coffeed', href: '/coffeed', main: true },
   { id: 'picks', label: 'Picks', href: '/picks', main: true },
-  { id: 'radar', label: 'Radar' },
+  { id: 'radar', label: 'Radar', needsStack: true },
   { id: 'graph', label: 'Graph', main: !ASK_ENABLED },
   { id: 'trends', label: 'Trends' },
   ...(ASK_ENABLED ? [{ id: 'ask', label: 'Ask', main: true }] : []),
@@ -15,6 +15,9 @@ export const TABS = [
   { id: 'directory', label: 'Directory', href: '/directory' },
   { id: 'markets', label: 'Markets', href: '/markets' },
 ];
+
+/** Radar is about the reader's stack, so it shows only to those who can have one. */
+export const tabsFor = (hasStack) => TABS.filter((t) => hasStack || !t.needsStack);
 
 export const hrefOf = (t) => t.href || (t.id === 'feed' ? '/' : `/#${t.id}`);
 

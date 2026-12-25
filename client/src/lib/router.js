@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
  *   /company/<slug>          a company or technology
  *   /directory               companies, products, technologies and people ranked (/companies redirects here)
  *   /privacy                 privacy notice and analytics switch
+ *   /account                 sign in, topics and the newsletter
  *   /support                 say thanks: tips and free ways to help
  *   /markets                 crypto and tech stock prices next to the news
  *   /picks                   new tools, tips and updates for developers
@@ -30,6 +31,7 @@ export function parseRoute(pathname) {
   if (m) return { name: 'company', slug: decodeURIComponent(m[1]).toLowerCase() };
   if (p === '/directory' || p === '/companies') return { name: 'directory' };
   if (p === '/privacy') return { name: 'privacy' };
+  if (p === '/account') return { name: 'account' };
   if (p === '/support') return { name: 'support' };
   if (p === '/markets') return { name: 'markets' };
   if (p === '/picks') return { name: 'picks' };

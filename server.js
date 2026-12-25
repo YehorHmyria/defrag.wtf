@@ -5,7 +5,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { config } from "./server/config.js";
-import { router, loadEvent, loadEntity, loadEntitySlugs, loadRelated, loadTopEvents, loadRecentEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, editionDates, warmArchiveMap } from "./server/api.js";
+import { router, loadEvent, loadEntity, loadEntitySlugs, loadRelated, loadTopEvents, loadRecentEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, loadIssueEvents, editionDates, warmArchiveMap } from "./server/api.js";
 import { runDefragProcess } from "./server/pipeline.js";
 import { withMeta, describe } from "./server/meta.js";
 import { slugify } from "./server/slug.js";
@@ -18,6 +18,12 @@ import {
 import { loadSamples } from "./server/staging.js";
 import { supportReady } from "./client/src/lib/support.js";
 import { ingestProxy } from "./server/ingest.js";
+import { supabase } from "./server/db.js";
+import { currentEditionDate } from "./server/coffeed.js";
+import { accountsRouter } from "./server/accounts.js";
+import { memoryStore, supabaseStore } from "./server/accountstore.js";
+import { inSendingHours, renderCode, renderDigest, renderNothing, renderUnsubscribe, sendDigests } from "./server/digest.js";
+import { createMailer } from "./server/mailer.js";
 import { contentSecurityPolicy, inlineScriptHashes, securityHeaders } from "./server/security.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -49,6 +55,37 @@ if (config.staging) {
 }
 app.use(ingestProxy()); // before cors/json: PostHog analytics, passed through untouched
 app.use("/api", cors()); // the news API is public and read-only
+
+// ---- accounts and the newsletter -------------------------------------------------------------
+const accountsMode = config.isConfigured ? config.accounts : null;
+const accounts = accountsMode === "live" ? supabaseStore(supabase, config.staging ? "defrag_staging" : "defrag") : memoryStore();
+const sendMail = accountsMode === "live" ? createMailer({ apiKey: config.resendKey, from: config.mailFrom }) : null;
+app.use(accountsRouter({
+  mode: accountsMode,
+  store: accounts,
+  site: SITE,
+  sendCode: ({ email, code, lang }) => sendMail({ to: email, ...renderCode(code, lang) }),
+  preview: async (user, kind) => {
+    const mail = renderDigest(await loadIssueEvents(kind, user.stack), user, { kind, key: `${kind[0]}-${currentEditionDate()}`, site: SITE });
+    return mail ? mail.html : renderNothing(user.lang);
+  },
+}));
+const unsubscribePage = (handler) => async (req, res) => {
+  const lang = String(req.query.l || "en");
+  const token = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(req.query.t)) ? String(req.query.t).toLowerCase() : null;
+  res.set("Cache-Control", "no-store").type("html");
+  try {
+    if (!accountsMode || !token) return res.status(404).send(renderUnsubscribe(lang, "bad"));
+    res.send(await handler(token, lang));
+  } catch (err) {
+    console.error("❌ unsubscribe:", err.message);
+    res.status(500).send(renderUnsubscribe(lang, "error"));
+  }
+};
+app.get("/unsubscribe", unsubscribePage(async (t, l) => renderUnsubscribe(l, "ask", `/unsubscribe?t=${t}&l=${encodeURIComponent(l)}`)));
+// the button on that page, and the one-click button of mail programs (RFC 8058)
+app.post("/unsubscribe", unsubscribePage(async (t, l) => renderUnsubscribe(l, (await accounts.unsubscribe(t)) ? "done" : "bad")));
+
 app.use(router);
 
 // ---- page URLs: the app renders them; the server fills in the head tags and the page text -------
@@ -312,12 +349,20 @@ app.get("/markets", page(async () => ({
   jsonLd: jsonLdScript(SITE, [crumbs(["Markets", "/markets"])]),
   body: marketsBody(SYMBOLS),
 })));
+app.get("/account", page(async () => ({
+  title: "Your account | Defrag",
+  description: "Choose your topics and get the tech news about them by email.",
+  url: `${SITE}/account`,
+  robots: "noindex",
+  body: textBody("Your account", ["Sign in with your email, choose your topics, and get the tech news about them every morning or once a week."]),
+})));
 app.get("/privacy", page(async () => ({
   title: "Privacy | Defrag",
-  description: "What Defrag collects (EU-hosted usage analytics, no cookies, no ads) and how to switch it off.",
+  description: "What Defrag collects (EU-hosted usage analytics, optional accounts, no ads) and how to switch it off.",
   url: `${SITE}/privacy`,
   body: textBody("Privacy", [
-    "Defrag counts visits with EU-hosted usage analytics. It sets no cookies and shows no ads.",
+    "Defrag counts visits with EU-hosted usage analytics. It shows no ads.",
+    "An account is optional. It keeps your email, topics and newsletter choice, and uses one sign-in cookie. You can delete it at any time.",
     "You can switch the analytics off on this page; the choice is kept in your browser.",
   ]),
 })));
@@ -389,9 +434,36 @@ if (config.isConfigured && !config.staging) {
   }, { timezone: "UTC" });
 }
 
+// The newsletter: hourly in the sending hours, so an issue missed by a restart or an error still goes out.
+// Resend's free plan allows 100 emails a day: 60 for the newsletter, 40 for sign-in codes (accounts.js).
+const DIGESTS_PER_DAY = 60;
+let digestDay = { date: null, used: 0 };
+let digestRunning = false;
+async function runDigests() {
+  if (digestRunning || !inSendingHours()) return;
+  digestRunning = true;
+  try {
+    const date = currentEditionDate();
+    if (digestDay.date !== date) digestDay = { date, used: 0 };
+    const report = await sendDigests({
+      store: accounts, send: sendMail, site: SITE, max: DIGESTS_PER_DAY - digestDay.used,
+      eventsFor: (user, kind) => loadIssueEvents(kind, user.stack),
+    });
+    digestDay.used += report.sent + report.failed;
+    if (report.sent || report.failed) console.log(`📬 Newsletter ${date}: ${JSON.stringify(report)}`);
+  } finally {
+    digestRunning = false;
+  }
+}
+if (accountsMode === "live" && !config.staging) {
+  cron.schedule("15 4-11 * * *", () => runDigests().catch((err) => console.error("❌ Newsletter:", err.message)), { timezone: "UTC" });
+}
+
 const server = app.listen(config.port, () => {
   console.log(`\n🚀 Defrag.WTF backend on :${config.port}`);
   console.log(config.staging ? "🧪 Staging: no ingestion, no analytics, closed to search engines" : `⏰ Ingestion schedule: ${config.ingestCron} (UTC)`);
+  console.log(`👤 Accounts: ${accountsMode || "off (needs RESEND_API_KEY, MAIL_FROM and SUPABASE_SERVICE_KEY)"}`);
+  if (accountsMode === "live") accounts.ready().catch((err) => console.error("❌ Accounts tables are not ready, run migration 003:", err.message));
   if (config.isConfigured) warmArchiveMap().catch((err) => console.error("❌ Archive map:", err.message));
   if (config.staging && config.isConfigured) loadSamples().catch((err) => console.error("❌ Staging samples:", err.message));
   console.log(`🔧 Manual: POST /api/defrag/run  (header x-defrag-secret)\n`);

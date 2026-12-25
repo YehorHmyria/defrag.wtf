@@ -1,8 +1,9 @@
-import { Search, Layers } from 'lucide-react';
+import { Search, Layers, CircleUser } from 'lucide-react';
 import LogoMark from './LogoMark';
 import ThemeToggle from './ThemeToggle';
 import { SantaHat, FestiveToggle } from './Festive';
-import { TABS, hrefOf, onTabClick } from './nav';
+import Link from './Link';
+import { tabsFor, hrefOf, onTabClick } from './nav';
 import { LANGS, tr } from '../lib/i18n';
 
 // Ukrainian and Spanish names are longer: smaller letters keep ten sections and the tools in one row from 1024 px
@@ -13,9 +14,9 @@ const DENSITY = {
 };
 
 /** Section links; the active one is underlined along the bottom edge of the bar. */
-const NavLinks = ({ lang, tab, setTab, savedCount, radarCount, className }) => (
+const NavLinks = ({ lang, tab, hasStack, setTab, savedCount, radarCount, className }) => (
   <nav className={className} aria-label={tr('Sections')}>
-    {TABS.map((t) => {
+    {tabsFor(hasStack).map((t) => {
       const count = t.id === 'saved' ? savedCount : t.id === 'radar' ? radarCount : 0;
       const on = tab === t.id;
       return (
@@ -51,7 +52,7 @@ const LangSelect = ({ lang, setLang }) => (
  * Regular top bar: logo, section links, then search and settings on the right.
  * Below the lg breakpoint the section links are in BottomNav.
  */
-const Header = ({ tab, setTab, onHome, onOpenSearch, onOpenStack, stackCount, lang, setLang, savedCount, radarCount, festive }) => (
+const Header = ({ tab, setTab, onHome, onOpenSearch, onOpenStack, stackCount, lang, setLang, savedCount, radarCount, festive, hasStack, account }) => (
   <header className="sticky top-0 z-40 border-b border-base-border bg-primary/95 backdrop-blur">
     <div className="container mx-auto flex h-14 max-w-6xl items-stretch gap-3 px-4">
       <button onClick={onHome} className="flex shrink-0 items-center gap-1.5 pr-1 sm:gap-2 sm:pr-2" aria-label={tr('Defrag home')}>
@@ -59,7 +60,7 @@ const Header = ({ tab, setTab, onHome, onOpenSearch, onOpenStack, stackCount, la
         <span className="font-heading text-[20px] font-semibold leading-none tracking-tight text-hot sm:text-[22px]">defrag</span>
       </button>
 
-      <NavLinks lang={lang} tab={tab} setTab={setTab} savedCount={savedCount} radarCount={radarCount} className="hidden items-stretch lg:flex" />
+      <NavLinks lang={lang} hasStack={hasStack} tab={tab} setTab={setTab} savedCount={savedCount} radarCount={radarCount} className="hidden items-stretch lg:flex" />
 
       <div className="ml-auto flex items-center gap-1.5 text-xs sm:gap-2">
         <button
@@ -71,9 +72,14 @@ const Header = ({ tab, setTab, onHome, onOpenSearch, onOpenStack, stackCount, la
           <Search size={13} />
           <span className="hidden text-[11px] uppercase sm:inline lg:hidden" style={{ letterSpacing: '0.14em' }}>{tr('Search')}</span>
         </button>
-        <button onClick={onOpenStack} className={`chip whitespace-nowrap ${stackCount ? 'chip-on' : ''}`} title={tr('Your stack: filter news by the technologies you use')} aria-label={tr('My stack')}>
-          <Layers size={12} /> <span className="sm:hidden xl:inline">{tr('stack')}</span><span className="hidden sm:inline lg:hidden">{tr('My stack')}</span>{stackCount ? <span className="hidden sm:inline lg:hidden xl:inline">{` · ${stackCount}`}</span> : null}
-        </button>
+        {hasStack && <button onClick={onOpenStack} className={`chip whitespace-nowrap ${stackCount ? 'chip-on' : ''}`} title={tr('Your stack: filter news by the technologies you use')} aria-label={tr('My stack')}>
+          <Layers size={12} /> <span className="hidden xl:inline">{tr('stack')}</span><span className="hidden sm:inline lg:hidden">{tr('My stack')}</span>{stackCount ? <span className="hidden sm:inline lg:hidden xl:inline">{` · ${stackCount}`}</span> : null}
+        </button>}
+        {account.mode && (
+          <Link to="/account" className={`chip whitespace-nowrap ${account.user ? 'chip-on' : ''}`} title={account.user ? tr('Your account') : tr('Sign in')} aria-label={account.user ? tr('Your account') : tr('Sign in')}>
+            <CircleUser size={13} />{!account.user && <span className="hidden sm:inline lg:hidden xl:inline">{tr('Sign in')}</span>}
+          </Link>
+        )}
         <LangSelect lang={lang} setLang={setLang} />
         <ThemeToggle />
         {festive && <span className="hidden xl:block"><FestiveToggle {...festive} label={false} className={`chip ${festive.on ? 'chip-on' : ''}`} /></span>}

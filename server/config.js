@@ -35,6 +35,10 @@ export const config = {
   // Spanish title/summary, stored in meta.es (no database change); can be switched off.
   enableEs: env.ENABLE_ES !== "false",
 
+  // Accounts and the newsletter (migration 003 first). Without both values accounts are off; staging shows a demo.
+  resendKey: env.RESEND_API_KEY,
+  mailFrom: env.MAIL_FROM, // e.g. Defrag <news@defrag.ink>, on a domain verified in Resend
+
   ingestCron: env.INGEST_CRON || "0 */3 * * *",
   maxPerRun: Number(env.MAX_PER_RUN) || 60,
   concurrency: Number(env.CONCURRENCY) || 3,
@@ -65,6 +69,9 @@ if (config.askModel !== config.groqModel) {
 config.askDailyTotal = Math.min(Number(env.ASK_DAILY_TOTAL) || Infinity, Math.floor(config.llmDailyRequests * 0.6));
 if (config.staging) config.askDailyTotal = Math.min(config.askDailyTotal, 10);
 config.askDailyPerClient = Number(env.ASK_DAILY_PER_CLIENT) || 15;
+
+// "live": real emails and database tables; "demo": staging without a mail key, codes on screen, data in memory
+config.accounts = config.resendKey && config.mailFrom && config.usingServiceKey ? "live" : config.staging ? "demo" : null;
 
 const missing = [];
 if (!config.supabaseUrl) missing.push("SUPABASE_URL");

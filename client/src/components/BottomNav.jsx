@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Newspaper, Coffee, Sparkles, MessageCircleQuestion, Menu, X, Radar, Share2, TrendingUp, Bookmark, Building2, CandlestickChart, Download } from 'lucide-react';
-import { TABS, hrefOf, onTabClick } from './nav';
+import { tabsFor, hrefOf, onTabClick } from './nav';
 import { useInstallMode, promptInstall } from '../lib/install';
 import { track } from '../lib/analytics';
 import { FestiveToggle } from './Festive';
@@ -10,22 +10,23 @@ const ICONS = {
   feed: Newspaper, coffeed: Coffee, picks: Sparkles, ask: MessageCircleQuestion,
   radar: Radar, graph: Share2, trends: TrendingUp, saved: Bookmark, directory: Building2, markets: CandlestickChart,
 };
-const MAIN = TABS.filter((t) => t.main);
-const MORE = TABS.filter((t) => !t.main);
 
 const Count = ({ n, className = '' }) => (n > 0
   ? <span className={`min-w-[16px] rounded-full bg-accent px-1 text-center text-[10px] leading-4 text-primary ${className}`}>{n}</span>
   : null);
 
 /** Phone and tablet navigation: four main sections and "More", which opens a sheet with the others. */
-const BottomNav = ({ tab, setTab, savedCount, radarCount, festive }) => {
+const BottomNav = ({ tab, setTab, savedCount, radarCount, festive, hasStack }) => {
+  const tabs = tabsFor(hasStack);
+  const main = tabs.filter((t) => t.main);
+  const more = tabs.filter((t) => !t.main);
   const [open, setOpen] = useState(false);
   const [iosSteps, setIosSteps] = useState(false);
   const install = useInstallMode();
   const moreRef = useRef(null);
   const sheetRef = useRef(null);
   const counts = { saved: savedCount, radar: radarCount };
-  const inMore = MORE.some((t) => t.id === tab);
+  const inMore = more.some((t) => t.id === tab);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -52,7 +53,7 @@ const BottomNav = ({ tab, setTab, savedCount, radarCount, festive }) => {
         {open && (
           <div ref={sheetRef} id="more-sections" className="border-b border-base-border p-3">
             <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label={tr('More sections')}>
-              {MORE.map((t) => {
+              {more.map((t) => {
                 const Icon = ICONS[t.id];
                 return (
                   <a key={t.id} href={hrefOf(t)} onClick={onTabClick(go, t.id)} aria-current={tab === t.id ? 'page' : undefined}
@@ -77,7 +78,7 @@ const BottomNav = ({ tab, setTab, savedCount, radarCount, festive }) => {
           </div>
         )}
         <nav className="mx-auto flex h-14 max-w-xl" aria-label={tr('Main sections')}>
-          {MAIN.map((t) => {
+          {main.map((t) => {
             const Icon = ICONS[t.id];
             const on = tab === t.id && !open;
             return (

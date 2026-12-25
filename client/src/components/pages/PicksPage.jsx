@@ -76,12 +76,12 @@ const PicksPage = ({ lang, stack, onOpenStack }) => {
             {tr(label)}{data ? ` · ${count(k)}` : ''}
           </button>
         ))}
-        <span className="mx-1 h-5 w-px bg-base-border" aria-hidden="true" />
+        {onOpenStack && <span className="mx-1 h-5 w-px bg-base-border" aria-hidden="true" />}
         {stack.length ? (
           <button className={`chip ${mine ? 'chip-on' : ''}`} aria-pressed={mine} onClick={() => setMine(!mine)}>
             <Layers size={12} />{' '}{tr('For my stack')}
           </button>
-        ) : (
+        ) : onOpenStack && (
           <button className="chip" onClick={onOpenStack}><Layers size={12} />{' '}{tr('Add your stack')}</button>
         )}
       </div>

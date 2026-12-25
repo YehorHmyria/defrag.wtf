@@ -39,7 +39,7 @@ const pwa = VitePWA({
     clientsClaim: true,
     runtimeCaching: [
       {
-        urlPattern: ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin,
+        urlPattern: ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin && !/^\/(api\/|unsubscribe)/.test(url.pathname),
         handler: 'NetworkFirst',
         options: { cacheName: 'pages', expiration: { maxEntries: 40, maxAgeSeconds: 7 * 86400 }, cacheableResponse: { statuses: [200] } },
       },

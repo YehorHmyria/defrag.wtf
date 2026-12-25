@@ -6,7 +6,7 @@ import { tr, rich, locale } from '../../lib/i18n';
 import { ASK_ENABLED } from '../nav';
 
 const CONTACT_URL = 'https://github.com/YehorHmyria/defrag.wtf/issues';
-const UPDATED = '2026-12-12';
+const UPDATED = '2026-12-25';
 
 const Block = ({ title, children }) => (
   <section className="mt-8">
@@ -52,15 +52,20 @@ const PrivacyPage = () => {
             posthog: <a key="posthog" className="underline hover:text-accent" href="https://posthog.com" target="_blank" rel="noopener noreferrer">PostHog</a>,
           })}
         </p>
-        <p>{tr('PostHog receives your IP address and browser details with each request, which it uses to estimate your country and device type. We don\'t ask for your name or email, and we don\'t link this data to you.')}</p>
+        <p>{tr('PostHog receives your IP address and browser details with each request, which it uses to estimate your country and device type. It does not get the email of your account, and we don\'t link this data to you.')}</p>
       </Block>
 
       {ASK_ENABLED && <Block title={tr('Questions you ask')}>
         <p>{tr('A question typed into Ask is sent to our server and to Groq, the AI provider that writes the answer from Defrag sources. We don\'t store questions, and their text is not sent to analytics: we only count whether a question got an answer.')}</p>
       </Block>}
 
+      <Block title={tr('Your account and newsletter')}>
+        <p>{tr('An account is optional. We keep your email, language, topics, newsletter choice and the time you switched the newsletter on, in our database at Supabase. Emails are sent by Resend, which gets your address and the text of the email. We never see a password: you sign in with a code.')}</p>
+        <p>{tr('Every newsletter has an unsubscribe link. “Delete account” on the account page erases all of it at once.')}</p>
+      </Block>
+
       <Block title={tr('What stays in your browser')}>
-        <p>{tr('Defrag keeps your theme, language, decorations switch, stack, saved events and your analytics choice in your browser\'s local storage, and the state of open pages (filters, the map view, the last answer) in session storage. The pages you opened are also kept for reading offline, for up to 7 days. None of it is sent to us. Clearing your browser data removes it. We don\'t set cookies, and PostHog stores nothing on your device.')}</p>
+        <p>{tr('Defrag keeps your theme, language, decorations switch, saved events and your analytics choice in your browser\'s local storage, and the state of open pages (filters, the map view, the last answer) in session storage. The pages you opened are also kept for reading offline, for up to 7 days. None of it is sent to us. Clearing your browser data removes it. PostHog stores nothing on your device; the only cookie we set keeps you signed in, if you have an account.')}</p>
       </Block>
 
       <Block title={tr('What we don\'t do')}>

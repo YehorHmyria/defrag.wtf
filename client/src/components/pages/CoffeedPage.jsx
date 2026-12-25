@@ -173,21 +173,23 @@ const CoffeedPage = ({ date, lang, stack, saved, onSave, onOpenStack }) => {
             </section>
           )}
 
-          <section className="mt-10">
-            <SectionTitle>{tr('For your stack')}</SectionTitle>
-            {stack.length === 0 ? (
-              <div className="card-dedsec flex flex-wrap items-center justify-between gap-4">
-                <p className="text-sm text-muted">{tr('Add the tools you use, and Coffeed gets a section about them every morning.')}</p>
-                <button className="btn-ink" onClick={onOpenStack}><Layers size={12} />{' '}{tr('Add your stack')}</button>
-              </div>
-            ) : ed.stack.length === 0 ? (
-              <p className="text-sm text-muted">{tr('Nothing new about your stack ({names}). A quiet morning for your tools.', { names: stack.slice(0, 3).join(', ') + (stack.length > 3 ? '…' : '') })}</p>
-            ) : (
-              ed.stack.map((e, i) => (
-                <Story key={e.id} e={e} n={n(1 + ed.top.length + i)} lang={lang} isSaved={isSaved(e)} onSave={onSave} onRead={onRead} />
-              ))
-            )}
-          </section>
+          {onOpenStack && (
+            <section className="mt-10">
+              <SectionTitle>{tr('For your stack')}</SectionTitle>
+              {stack.length === 0 ? (
+                <div className="card-dedsec flex flex-wrap items-center justify-between gap-4">
+                  <p className="text-sm text-muted">{tr('Add the tools you use, and Coffeed gets a section about them every morning.')}</p>
+                  <button className="btn-ink" onClick={onOpenStack}><Layers size={12} />{' '}{tr('Add your stack')}</button>
+                </div>
+              ) : ed.stack.length === 0 ? (
+                <p className="text-sm text-muted">{tr('Nothing new about your stack ({names}). A quiet morning for your tools.', { names: stack.slice(0, 3).join(', ') + (stack.length > 3 ? '…' : '') })}</p>
+              ) : (
+                ed.stack.map((e, i) => (
+                  <Story key={e.id} e={e} n={n(1 + ed.top.length + i)} lang={lang} isSaved={isSaved(e)} onSave={onSave} onRead={onRead} />
+                ))
+              )}
+            </section>
+          )}
 
           {ed.quick.length > 0 && (
             <section className="mt-10">

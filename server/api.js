@@ -424,6 +424,17 @@ export async function loadEdition(requestedDate, stack = []) {
   return { ...edition, tip, ...neighbours(date) };
 }
 
+/** Events for a newsletter issue: the current edition's day, or the seven editions up to it. */
+export async function loadIssueEvents(kind, stack = []) {
+  const dates = [resolveEditionDate()];
+  while (kind === "weekly" && dates.length < 7) {
+    const { prev } = neighbours(dates.at(-1));
+    if (!prev) break;
+    dates.push(prev);
+  }
+  return groupEvents((await Promise.all(dates.map(editionArticles))).flat(), stack);
+}
+
 /** Dates of the archive, newest first (for the sitemap). */
 export function editionDates() {
   const out = [];

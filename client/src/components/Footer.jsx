@@ -4,11 +4,12 @@ import { FestiveToggle } from './Festive';
 import { greetedYear } from '../lib/festive';
 import { tr } from '../lib/i18n';
 
-const Footer = ({ onReplayIntro, festive, lang }) => (
+const Footer = ({ onReplayIntro, festive, lang, accounts }) => (
   <footer className="mt-16 lg:mt-24 border-t border-base-border">
     <div className="container mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[11px] uppercase text-muted" style={{ letterSpacing: '0.14em' }}>
       <span>defrag · {festive?.on ? tr('happy new year {year}!', { year: greetedYear() }) : tr('tech news, untangled')}</span>
       <nav className="flex flex-wrap gap-x-5 gap-y-1 max-lg:[&>*]:py-2" aria-label="Footer">
+        {accounts && <Link to="/account" className="hover:text-main">{tr('Newsletter')}</Link>}
         <Link to="/directory" className="hover:text-main">{tr('Directory')}</Link>
         <Link to="/picks" className="hover:text-main">{tr('Picks')}</Link>
         <Link to="/markets" className="hover:text-main">{tr('Markets')}</Link>

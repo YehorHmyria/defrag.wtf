@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Header from './components/Header';
 import StatsStrip from './components/StatsStrip';
 import FeedView from './components/FeedView';
@@ -19,6 +19,7 @@ import EventPage from './components/pages/EventPage';
 import CompanyPage from './components/pages/CompanyPage';
 import DirectoryPage from './components/pages/DirectoryPage';
 import PrivacyPage from './components/pages/PrivacyPage';
+import AccountPage from './components/pages/AccountPage';
 import SupportPage from './components/pages/SupportPage';
 import CoffeedPage from './components/pages/CoffeedPage';
 import MarketsPage from './components/pages/MarketsPage';
@@ -26,6 +27,7 @@ import PicksPage from './components/pages/PicksPage';
 import Footer from './components/Footer';
 import { useRoute, navigate, langOfPath, pathInLang } from './lib/router';
 import { track } from './lib/analytics';
+import { useAccount } from './lib/account';
 import { useLocalStorage, useSessionState, useAsync } from './lib/hooks';
 import { getAlerts, getStats } from './lib/api';
 import { ASK_ENABLED } from './components/nav';
@@ -34,6 +36,8 @@ import { setLanguage, tr } from './lib/i18n';
 
 // Bottom-right force-defrag button: switched off, code kept.
 const SHOW_FLOATING_TOOLS = false;
+
+const NO_STACK = [];
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -52,7 +56,16 @@ function App() {
     const id = window.location.hash.slice(1);
     return !id || (id === 'ask' && !ASK_ENABLED) ? 'feed' : id;
   });
-  const [stack, setStack] = useLocalStorage('defrag_stack', []);
+  // The stack belongs to an account. A server without accounts keeps it in the browser, as before.
+  const account = useAccount();
+  const [localStack, setLocalStack] = useLocalStorage('defrag_stack', []);
+  const hasStack = account.mode === false || Boolean(account.user);
+  const stack = account.user?.stack || (account.mode === false ? localStack : NO_STACK);
+  const setStack = (next) => {
+    if (account.user) account.save({ stack: next });
+    else setLocalStack(next);
+    track('stack_updated', { count: next.length, stack: next.slice(0, 30) });
+  };
   const [keptLang, setLang] = useLocalStorage('defrag_lang', 'en');
   // a /uk or /es address opens in its language (and stays so on the next pages)
   const lang = langOfPath(window.location.pathname) || keptLang;
@@ -78,11 +91,6 @@ function App() {
     track('tab_viewed', { tab });
   }, [tab, onPage]);
 
-  const stackSeen = useRef(false);
-  useEffect(() => {
-    if (!stackSeen.current) { stackSeen.current = true; return; }
-    track('stack_updated', { count: stack.length, stack: stack.slice(0, 30) });
-  }, [stack]);
   useEffect(() => {
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setSearchOpen((o) => !o); }
@@ -119,6 +127,7 @@ function App() {
     setTab(id);
     if (onPage) navigate(id === 'feed' ? '/' : `/#${id}`);
   };
+  const openStack = hasStack ? () => setStackOpen(true) : null; // null: pages leave out their stack parts
   const goHome = () => {
     goTab('feed');
     setShowHero(true);
@@ -142,7 +151,7 @@ function App() {
       {splash && <Splash onDone={endSplash} />}
       <Header
           tab={activeTab} setTab={goTab} onHome={goHome} lang={lang} setLang={switchLang}
-          onOpenSearch={() => setSearchOpen(true)} onOpenStack={() => setStackOpen(true)}
+          onOpenSearch={() => setSearchOpen(true)} onOpenStack={openStack} hasStack={hasStack} account={account}
           stackCount={stack.length} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} festive={festive}
       />
       {festive?.on && <Garland />}
@@ -162,20 +171,21 @@ function App() {
           )}
           {route.name === 'directory' && <DirectoryPage />}
           {route.name === 'privacy' && <PrivacyPage />}
+          {route.name === 'account' && <AccountPage lang={lang} account={account} localStack={localStack} setStack={setStack} />}
           {route.name === 'support' && <SupportPage lang={lang} />}
           {route.name === 'markets' && <MarketsPage lang={lang} />}
-          {route.name === 'picks' && <PicksPage lang={lang} stack={stack} onOpenStack={() => setStackOpen(true)} />}
+          {route.name === 'picks' && <PicksPage lang={lang} stack={stack} onOpenStack={openStack} />}
           {route.name === 'coffeed' && (
-            <CoffeedPage key={route.date || 'today'} date={route.date} lang={lang} stack={stack} saved={saved} onSave={toggleSave} onOpenStack={() => setStackOpen(true)} />
+            <CoffeedPage key={route.date || 'today'} date={route.date} lang={lang} stack={stack} saved={saved} onSave={toggleSave} onOpenStack={openStack} />
           )}
           {!onPage && tab === 'feed' && (
             <>
               <StatsStrip stats={statsQ.data} />
-              <FeedView stack={stack} lang={lang} saved={saved} onSave={toggleSave} entity={entity} setEntity={setEntity} />
+              <FeedView stack={stack} hasStack={hasStack} lang={lang} saved={saved} onSave={toggleSave} entity={entity} setEntity={setEntity} />
             </>
           )}
           {!onPage && tab === 'radar' && (
-            <RadarView radar={radar} stack={stack} lang={lang} saved={saved} onSave={toggleSave} onOpenStack={() => setStackOpen(true)} />
+            <RadarView radar={radar} stack={stack} lang={lang} saved={saved} onSave={toggleSave} onOpenStack={openStack || (() => navigate('/account'))} signedOut={!hasStack} />
           )}
           {!onPage && tab === 'graph' && <GraphView lang={lang} saved={saved} onSave={toggleSave} onOpenEntity={openEntity} />}
           {!onPage && tab === 'trends' && <TrendsView />}
@@ -191,11 +201,11 @@ function App() {
           )}
         </main>
       </div>
-      <Footer festive={festive} lang={lang} onReplayIntro={() => { window.scrollTo(0, 0); setSplash(true); }} />
-      <BottomNav tab={activeTab} setTab={goTab} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} festive={festive} />
+      <Footer accounts={Boolean(account.mode)} festive={festive} lang={lang} onReplayIntro={() => { window.scrollTo(0, 0); setSplash(true); }} />
+      <BottomNav hasStack={hasStack} tab={activeTab} setTab={goTab} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} festive={festive} />
 
       <SearchModal lang={lang} isOpen={isSearchOpen} onClose={() => setSearchOpen(false)} />
-      <StackDrawer isOpen={isStackOpen} onClose={() => setStackOpen(false)} stack={stack} setStack={setStack} />
+      <StackDrawer synced={Boolean(account.user)} isOpen={isStackOpen && hasStack} onClose={() => setStackOpen(false)} stack={stack} setStack={setStack} />
       {SHOW_FLOATING_TOOLS && (
         <DefragButton onDefragComplete={() => window.location.reload()} />
       )}
