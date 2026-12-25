@@ -14,7 +14,7 @@ const TicketCard = ({ event, index = 1, lang, isSaved, onSave }) => {
   return (
     <article className="paper-card relative grid md:grid-cols-[1.15fr_1fr] rounded-[14px] overflow-visible">
       {/* left: label row + headline */}
-      <div className="flex min-h-[260px] flex-col justify-between gap-10 p-6 sm:p-9">
+      <div className="flex flex-col justify-between gap-4 p-5 md:min-h-[260px] md:gap-10 sm:p-9">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] uppercase text-muted" style={{ letterSpacing: '0.34px' }}>
           <span>Event {String(index).padStart(3, '0')}</span>
           <span>{timeAgo(event.first_seen)} · {event.article_count} source{event.article_count > 1 ? 's' : ''}</span>
@@ -27,7 +27,7 @@ const TicketCard = ({ event, index = 1, lang, isSaved, onSave }) => {
       </div>
 
       {/* right: summary + actions, separated by a dashed line with notches */}
-      <div className="relative flex flex-col justify-between gap-8 border-t border-dashed border-base-border md:border-t-0 md:border-l p-6 sm:p-9">
+      <div className="relative flex flex-col justify-between gap-8 border-t border-dashed border-base-border md:border-t-0 md:border-l p-5 sm:p-9">
         <span className="hidden md:block absolute -left-3 -top-3 h-6 w-6 rounded-full bg-[#232323]" aria-hidden="true" />
         <span className="hidden md:block absolute -left-3 -bottom-3 h-6 w-6 rounded-full bg-[#232323]" aria-hidden="true" />
         <div>

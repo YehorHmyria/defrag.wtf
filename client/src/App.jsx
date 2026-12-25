@@ -12,7 +12,7 @@ import SearchModal from './components/SearchModal';
 import Hero from './components/Hero';
 import Splash from './components/Splash';
 import DefragButton from './components/DefragButton';
-import InstallPrompt from './components/InstallPrompt';
+import BottomNav from './components/BottomNav';
 import EventPage from './components/pages/EventPage';
 import CompanyPage from './components/pages/CompanyPage';
 import DirectoryPage from './components/pages/DirectoryPage';
@@ -27,15 +27,18 @@ import { useLocalStorage, useSessionState, useAsync } from './lib/hooks';
 import { getAlerts, getStats } from './lib/api';
 import { normalizeSaved } from './lib/format';
 
-// Bottom-right floating tools (force-defrag button, PWA install toast): switched off, code kept.
+// Bottom-right force-defrag button: switched off, code kept.
 const SHOW_FLOATING_TOOLS = false;
 
 function App() {
   const route = useRoute();
   const onPage = route.name !== 'home';
-  // The splash (scribble -> ring -> ASCII wipe) plays when the home page loads, never on a shared page
-  // link and never with reduced motion.
-  const [splash, setSplash] = useState(() => !onPage && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // The splash (scribble -> ring -> ASCII wipe) and the hero are for the first visit to the home page only;
+  // after that the news comes first. The footer link plays the intro again.
+  const [introSeen, setIntroSeen] = useLocalStorage('defrag_intro_seen', false);
+  const [showHero] = useState(!introSeen);
+  const [splash, setSplash] = useState(() => !onPage && !introSeen && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => { if (!onPage) setIntroSeen(true); }, [onPage, setIntroSeen]);
   const endSplash = useCallback(() => setSplash(false), []);
 
   const [tab, setTab] = useState(() => (window.location.hash.slice(1) || 'feed'));
@@ -98,7 +101,7 @@ function App() {
     : route.name === 'picks' ? 'picks' : null;
 
   return (
-    <div className="min-h-screen font-mono selection:bg-accent selection:text-black">
+    <div className="min-h-screen pb-[calc(3.5rem+env(safe-area-inset-bottom))] font-mono lg:pb-0 selection:bg-accent selection:text-black">
       {splash && <Splash onDone={endSplash} />}
       <Header
           tab={activeTab} setTab={goTab} lang={lang} setLang={(l) => { setLang(l); track('lang_switched', { lang: l }); }}
@@ -106,7 +109,7 @@ function App() {
           stackCount={stack.length} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0}
       />
 
-      {!onPage && tab === 'feed' && (
+      {!onPage && tab === 'feed' && showHero && (
         <Hero
           stats={statsQ.data}
           onEnter={() => document.getElementById('feed-start')?.scrollIntoView({ behavior: 'smooth' })}
@@ -114,7 +117,7 @@ function App() {
       )}
 
       <div className="container mx-auto px-4 max-w-6xl">
-        <main className="mt-8" id="feed-start">
+        <main className="mt-5 lg:mt-8" id="feed-start">
           {route.name === 'event' && <EventPage key={route.id} id={route.id} lang={lang} saved={saved} onSave={toggleSave} />}
           {route.name === 'company' && (
             <CompanyPage key={route.slug} slug={route.slug} lang={lang} saved={saved} onSave={toggleSave} onShowInFeed={openEntity} />
@@ -149,15 +152,13 @@ function App() {
           )}
         </main>
       </div>
-      <Footer />
+      <Footer onReplayIntro={() => { window.scrollTo(0, 0); setSplash(true); }} />
+      <BottomNav tab={activeTab} setTab={goTab} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} />
 
       <SearchModal isOpen={isSearchOpen} onClose={() => setSearchOpen(false)} />
       <StackDrawer isOpen={isStackOpen} onClose={() => setStackOpen(false)} stack={stack} setStack={setStack} />
       {SHOW_FLOATING_TOOLS && (
-        <>
-          <DefragButton onDefragComplete={() => window.location.reload()} />
-          <InstallPrompt />
-        </>
+        <DefragButton onDefragComplete={() => window.location.reload()} />
       )}
     </div>
   );

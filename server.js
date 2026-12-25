@@ -43,7 +43,14 @@ const SITE = (process.env.SITE_URL || "https://defrag.ink").replace(/\/$/, "");
 const OG_IMAGE = `${SITE}/og.png`;
 app.get("/robots.txt", (req, res) => res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(robotsTxt(SITE)));
 app.get("/index.html", (req, res) => res.redirect(301, "/"));
-app.use(express.static(path.join(__dirname, "client/dist"), { index: false }));
+app.use(express.static(path.join(__dirname, "client/dist"), {
+  index: false,
+  setHeaders(res, file) {
+    // hashed names never change; the service worker and manifest must always be checked for a new version
+    if (file.includes(`${path.sep}assets${path.sep}`)) res.set("Cache-Control", "public, max-age=31536000, immutable");
+    else if (/(sw\.js|\.webmanifest)$/.test(file)) res.set("Cache-Control", "no-cache");
+  },
+}));
 
 let template = null;
 function sendIndex(res, meta, status = 200) {

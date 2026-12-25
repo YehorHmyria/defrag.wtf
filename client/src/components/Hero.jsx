@@ -105,24 +105,24 @@ const Hero = ({ stats, onEnter }) => {
         style={{ background: 'radial-gradient(ellipse 36% 62% at 50% 50%, rgb(var(--bg-primary-rgb) / 0.94) 35%, transparent 100%)' }} />
       <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />
 
-      <div className="relative mx-auto flex max-w-3xl flex-col items-center px-4 pt-10 pb-14 text-center">
-        <div className="mb-6 text-[11px] uppercase text-muted" style={{ letterSpacing: '0.18em' }}>
+      <div className="relative mx-auto flex max-w-3xl flex-col items-center px-4 pt-6 pb-8 text-center sm:pt-10 sm:pb-14">
+        <div className="mb-6 hidden text-[11px] sm:block uppercase text-muted" style={{ letterSpacing: '0.18em' }}>
           Tech news hub · 12 sources · synced {stats?.last_ingest ? 'live' : 'daily'}
         </div>
 
         {/* the ring: the thread is drawn into this box by the canvas */}
-        <div ref={ringRef} className="relative flex h-[min(58vw,290px)] w-[min(58vw,290px)] items-center justify-center">
-          <h1 ref={wordRef} className="font-heading font-semibold tracking-tight text-hot" style={{ fontSize: 'min(14vw, 70px)' }}>defrag</h1>
+        <div ref={ringRef} className="relative flex h-[min(40vw,290px)] w-[min(40vw,290px)] items-center justify-center">
+          <h1 ref={wordRef} className="font-heading font-semibold tracking-tight text-hot" style={{ fontSize: 'min(9.6vw, 70px)' }}>defrag</h1>
         </div>
 
-        <p className="mt-6 text-lg text-main">Tech news, untangled.</p>
+        <p className="mt-4 text-lg sm:mt-6 text-main">Tech news, untangled.</p>
 
-        <p className="mt-5 max-w-lg text-sm leading-relaxed text-muted">
+        <p className="mt-5 hidden max-w-lg sm:block text-sm leading-relaxed text-muted">
           Five outlets, one story, ten headlines. Defrag reads every source, merges duplicates into events,
           scores each one with an explainable formula and links the companies and technologies behind them.
         </p>
 
-        <div className="mt-7 flex flex-wrap items-center justify-center gap-x-8 gap-y-5">
+        <div className="mt-5 flex sm:mt-7 flex-wrap items-center justify-center gap-x-8 gap-y-5">
         {before && after ? (
           <div className="flex items-end gap-3">
             <span className="font-heading text-5xl leading-none tabular-nums text-main">{lerpInt(before, after, p)}</span>
