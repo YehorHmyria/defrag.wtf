@@ -15,6 +15,7 @@ import {
   eventPath, eventBody, companyBody, editionBody, homeBody, directoryBody, picksBody, marketsBody, textBody,
   jsonLdScript, breadcrumbs, newsArticle, itemList, robotsTxt, llmsTxt,
 } from "./server/seo.js";
+import { supportReady } from "./client/src/lib/support.js";
 import { ingestProxy } from "./server/ingest.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -196,6 +197,13 @@ app.get("/privacy", page(async () => ({
     "You can switch the analytics off on this page; the choice is kept in your browser.",
   ]),
 })));
+app.get("/support", page(async () => ({
+  title: "Support Defrag | Say thanks",
+  description: "Defrag is a free tech news hub without ads, made by one person. Ways to say thanks and to help.",
+  url: `${SITE}/support`,
+  robots: supportReady ? undefined : "noindex",
+  body: textBody("Say thanks", ["Defrag is free, has no ads and is made by one person. If it saves you time, you can help keep it running."]),
+})));
 app.get("/companies", (req, res) => res.redirect(301, "/directory"));
 app.get("/directory", page(async () => {
   const entities = await soft(loadTopEntities(100), 4000, []);
@@ -230,6 +238,7 @@ app.get("/sitemap.xml", async (req, res) => {
       url(`${SITE}/`, null, "hourly"),
       url(`${SITE}/directory`, null, "daily"),
       url(`${SITE}/privacy`, null, "yearly"),
+      ...(supportReady ? [url(`${SITE}/support`, null, "yearly")] : []),
       url(`${SITE}/coffeed`, null, "daily"),
       url(`${SITE}/markets`, null, "hourly"),
       url(`${SITE}/picks`, null, "hourly"),

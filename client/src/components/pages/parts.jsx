@@ -19,11 +19,11 @@ export const SectionTitle = ({ children, className = '' }) => (
   <h2 className={`mb-3 text-[11px] uppercase text-muted ${className}`} style={{ letterSpacing: '0.14em' }}>{children}</h2>
 );
 
-/** Native share sheet where there is one (phones), otherwise copies the page link. */
-export const ShareButton = ({ title }) => {
+/** Native share sheet where there is one (phones), otherwise copies the link (this page, or `url`). */
+export const ShareButton = ({ title, url: target }) => {
   const [copied, setCopied] = useState(false);
   const share = async () => {
-    const url = window.location.href.split('#')[0];
+    const url = target ? new URL(target, window.location.origin).href : window.location.href.split('#')[0];
     try {
       if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
         track('share_clicked', { method: 'native' });

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
  *   /company/<slug>          a company or technology
  *   /directory               companies, products, technologies and people ranked (/companies redirects here)
  *   /privacy                 privacy notice and analytics switch
+ *   /support                 say thanks: tips and free ways to help
  *   /markets                 crypto and tech stock prices next to the news
  *   /picks                   new tools, tips and updates for developers
  *   /coffeed[/<yyyy-mm-dd>]  the morning briefing (current edition or one from the archive)
@@ -18,6 +19,7 @@ export function parseRoute(pathname) {
   if (m) return { name: 'company', slug: decodeURIComponent(m[1]).toLowerCase() };
   if (p === '/directory' || p === '/companies') return { name: 'directory' };
   if (p === '/privacy') return { name: 'privacy' };
+  if (p === '/support') return { name: 'support' };
   if (p === '/markets') return { name: 'markets' };
   if (p === '/picks') return { name: 'picks' };
   m = p.match(/^\/coffeed(?:\/(\d{4}-\d{2}-\d{2}))?$/);

@@ -17,6 +17,7 @@ import EventPage from './components/pages/EventPage';
 import CompanyPage from './components/pages/CompanyPage';
 import DirectoryPage from './components/pages/DirectoryPage';
 import PrivacyPage from './components/pages/PrivacyPage';
+import SupportPage from './components/pages/SupportPage';
 import CoffeedPage from './components/pages/CoffeedPage';
 import MarketsPage from './components/pages/MarketsPage';
 import PicksPage from './components/pages/PicksPage';
@@ -121,6 +122,7 @@ function App() {
           )}
           {route.name === 'directory' && <DirectoryPage />}
           {route.name === 'privacy' && <PrivacyPage />}
+          {route.name === 'support' && <SupportPage lang={lang} />}
           {route.name === 'markets' && <MarketsPage lang={lang} />}
           {route.name === 'picks' && <PicksPage lang={lang} stack={stack} onOpenStack={() => setStackOpen(true)} />}
           {route.name === 'coffeed' && (
