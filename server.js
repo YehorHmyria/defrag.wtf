@@ -372,7 +372,7 @@ app.get("/support", page(async () => ({
   description: "Defrag is a free tech news hub without ads, made by one person. Ways to say thanks and to help.",
   url: `${SITE}/support`,
   robots: supportReady ? undefined : "noindex",
-  body: textBody("Say thanks", ["Defrag is free, has no ads and is made by one person. If it saves you time, you can help keep it running."]),
+  body: textBody("Say thanks", ["Defrag is free, has no ads and is made by one person. If it saves you time, you can help keep it running.", "30% of every tip goes to help the Armed Forces of Ukraine."]),
 })));
 app.get("/companies", (req, res) => res.redirect(301, "/directory"));
 app.get("/directory", page(async () => {
