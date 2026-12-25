@@ -41,7 +41,7 @@ presence of a primary source (vendor blog / advisory / CVE).
 * **12 sources**: TechCrunch, The Verge, Wired, Ars Technica, The Register, InfoQ, BleepingComputer, GitHub Blog,
   Cloudflare Blog, Lobsters, Hacker News (API), CISA Known Exploited Vulnerabilities (structured, no LLM)
 * Server‑side full‑text search (Postgres `tsvector`), Ctrl/⌘+K
-* English / Ukrainian summaries
+* English / Ukrainian / Spanish summaries and interface
 * Parallel ingestion with rate limiting and retry, scheduled every 3 hours
 * Installable PWA, 4 themes, keyboard accessible
 

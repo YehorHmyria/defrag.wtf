@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 /**
  * Tiny path router for the page URLs (the home tabs stay on the hash):
  *   /event/<uuid>[/<slug>]   one event
- *   /uk[/event/...]          the same home and event pages, opened in Ukrainian
+ *   /uk[/event/...], /es...  the same home and event pages, opened in Ukrainian or Spanish
  *   /company/<slug>          a company or technology
  *   /directory               companies, products, technologies and people ranked (/companies redirects here)
  *   /privacy                 privacy notice and analytics switch
@@ -11,11 +11,18 @@ import { useEffect, useState } from 'react';
  *   /picks                   new tools, tips and updates for developers
  *   /coffeed[/<yyyy-mm-dd>]  the morning briefing (current edition or one from the archive)
  */
-/** The page language is part of the address: /uk and /uk/event/... */
-export const isUkPath = (pathname) => /^\/uk(\/event\/|\/?$)/.test(pathname);
+/** The page language when it is part of the address (/uk, /es/event/...), or null. */
+export const langOfPath = (pathname) => pathname.match(/^\/(uk|es)(?=\/event\/|\/?$)/)?.[1] || null;
+const withoutLang = (pathname) => pathname.replace(/^\/(uk|es)(?=\/event\/|\/?$)/, '') || '/';
+/** The same page in another language: only home and event addresses that already have a language carry one. */
+export const pathInLang = (pathname, lang) => {
+  if (!langOfPath(pathname)) return pathname;
+  const rest = withoutLang(pathname);
+  return lang === 'en' ? rest : `/${lang}${rest === '/' ? '' : rest}`;
+};
 
 export function parseRoute(pathname) {
-  const p = (pathname.replace(/\/+$/, '') || '/').replace(/^\/uk(?=\/event\/|$)/, '') || '/';
+  const p = withoutLang(pathname.replace(/\/+$/, '') || '/');
   let m = p.match(/^\/event\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/[^/]*)?$/i);
   if (m) return { name: 'event', id: m[1].toLowerCase() };
   m = p.match(/^\/company\/([^/]+)$/);

@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n';
 const Skeleton = () => (
   <div className="card-dedsec flex gap-4 animate-pulse" aria-hidden="true">
     <div className="hidden sm:block w-10 h-24 bg-base-border/60" />
@@ -11,7 +12,7 @@ const Skeleton = () => (
 );
 
 const LoadingState = ({ rows = 4 }) => (
-  <div className="space-y-4" role="status" aria-label="Loading">
+  <div className="space-y-4" role="status" aria-label={tr('Loading')}>
     {Array.from({ length: rows }, (_, i) => <Skeleton key={i} />)}
   </div>
 );

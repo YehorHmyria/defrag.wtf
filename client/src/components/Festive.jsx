@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Snowflake } from 'lucide-react';
+import { tr } from '../lib/i18n';
 
 const FLAKES = ['·', '·', '*', '+', '❄'];
 
@@ -88,7 +89,7 @@ export const SantaHat = () => (
 
 /** On/off button; the look comes from the place it is used in. */
 export const FestiveToggle = ({ on, onToggle, className = '', label = true }) => (
-  <button onClick={onToggle} aria-pressed={on} aria-label="New Year decorations" title={on ? 'Turn off New Year decorations' : 'Turn on New Year decorations'} className={className}>
-    <Snowflake size={label ? 16 : 13} />{label && <span>Decorations: {on ? 'on' : 'off'}</span>}
+  <button onClick={onToggle} aria-pressed={on} aria-label={tr('New Year decorations')} title={on ? tr('Turn off New Year decorations') : tr('Turn on New Year decorations')} className={className}>
+    <Snowflake size={label ? 16 : 13} />{label && <span>{tr(on ? 'Decorations: on' : 'Decorations: off')}</span>}
   </button>
 );

@@ -5,11 +5,12 @@ import LoadingState from '../LoadingState';
 import { SectionTitle, ShareButton } from './parts';
 import { getCoffeed } from '../../lib/api';
 import { useAsync, useLocalStorage, usePageTitle } from '../../lib/hooks';
-import { bullets, TYPE_LABELS, hotTypes } from '../../lib/format';
+import { bullets, typeLabel, hotTypes } from '../../lib/format';
 import { eventPath } from '../../lib/slug';
 import { track } from '../../lib/analytics';
+import { tr, plural, localized, locale } from '../../lib/i18n';
 
-const longDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const longDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** A cup that empties as you read: level = share of stories still unread. */
@@ -48,8 +49,8 @@ const Story = ({ e, n, lang, big, isSaved, onSave, onRead }) => {
     return () => io.disconnect();
   }, [e.id, onRead]);
 
-  const title = lang === 'uk' && e.title_uk ? e.title_uk : e.title;
-  const facts = bullets(lang === 'uk' && e.summary_uk ? e.summary_uk : e.summary).slice(0, big ? 5 : 3);
+  const title = localized(e, 'title', lang);
+  const facts = bullets(localized(e, 'summary', lang)).slice(0, big ? 5 : 3);
   const hot = hotTypes.has(e.event_type);
   const first = e.articles[0];
 
@@ -59,11 +60,11 @@ const Story = ({ e, n, lang, big, isSaved, onSave, onRead }) => {
       <div className="min-w-0 flex-1">
         <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted">
           {e.event_type && (
-            <span className={`chip ${hot ? 'border-hot/60 text-hot' : ''}`}>{hot && <ShieldAlert size={11} />}{TYPE_LABELS[e.event_type] || e.event_type}</span>
+            <span className={`chip ${hot ? 'border-hot/60 text-hot' : ''}`}>{hot && <ShieldAlert size={11} />}{typeLabel(e.event_type)}</span>
           )}
-          <span>{e.article_count} source{e.article_count === 1 ? '' : 's'}</span>
+          <span>{plural(e.article_count, 'source')}</span>
           <span>· {clock(e.first_seen)}</span>
-          <span title="Impact score">· impact {e.max_impact}</span>
+          <span title={tr('Impact score')}>· {tr('impact')} {e.max_impact}</span>
         </div>
         <h3 className={`font-heading leading-[1.1] text-main ${big ? 'text-3xl md:text-4xl' : 'text-2xl'}`}>
           <Link to={eventPath(e)} className="hover:text-accent">{title}</Link>
@@ -72,10 +73,10 @@ const Story = ({ e, n, lang, big, isSaved, onSave, onRead }) => {
           {facts.map((f, i) => <li key={i} className="flex gap-2"><span className="select-none text-accent/70">›</span><span>{f}</span></li>)}
         </ul>
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-          <Link to={eventPath(e)} className="flex items-center gap-1 text-main hover:text-accent">Full story <ArrowRight size={12} /></Link>
+          <Link to={eventPath(e)} className="flex items-center gap-1 text-main hover:text-accent">{tr('Full story')}{' '}<ArrowRight size={12} /></Link>
           <a href={first.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-muted hover:text-accent">{first.source_name} <ExternalLink size={11} /></a>
           <button onClick={() => onSave(e)} className={`flex items-center gap-1 ${isSaved ? 'text-accent' : 'text-muted hover:text-accent'}`} aria-pressed={isSaved}>
-            {isSaved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />}{isSaved ? 'saved' : 'save'}
+            {isSaved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />}{isSaved ? tr('saved') : tr('save')}
           </button>
         </div>
       </div>
@@ -88,7 +89,7 @@ const Story = ({ e, n, lang, big, isSaved, onSave, onRead }) => {
 const CoffeedPage = ({ date, lang, stack, saved, onSave, onOpenStack }) => {
   const { data, loading, error } = useAsync(() => getCoffeed({ date: date || undefined, stack }), [date, stack.join(',')]);
   const [read, setRead] = useLocalStorage('defrag_coffeed_read', { date: null, ids: [] });
-  usePageTitle(data ? `Coffeed No. ${data.issue}: ${longDate(data.date)} | Defrag` : 'Coffeed | Defrag');
+  usePageTitle(data ? `${tr('Coffeed No. {n}', { n: data.issue })}: ${longDate(data.date)} | Defrag` : 'Coffeed | Defrag');
 
   const ed = data;
   const cards = ed ? [ed.lead, ...ed.top, ...ed.stack].filter(Boolean) : [];
@@ -119,9 +120,9 @@ const CoffeedPage = ({ date, lang, stack, saved, onSave, onOpenStack }) => {
   if (error || !ed) {
     return (
       <div className="mx-auto max-w-2xl border border-dashed border-base-border px-6 py-16 text-center">
-        <h1 className="font-heading text-3xl text-main">{error?.response?.status === 404 ? 'No such edition' : 'Coffeed did not load'}</h1>
-        <p className="mt-2 text-sm text-muted">{error?.response?.status === 404 ? 'Editions go back 30 days.' : 'Check your connection and reload the page.'}</p>
-        <Link to="/coffeed" className="chip mt-6">Today’s Coffeed</Link>
+        <h1 className="font-heading text-3xl text-main">{error?.response?.status === 404 ? tr('No such edition') : tr('Coffeed did not load')}</h1>
+        <p className="mt-2 text-sm text-muted">{error?.response?.status === 404 ? tr('Editions go back 30 days.') : tr('Check your connection and reload the page.')}</p>
+        <Link to="/coffeed" className="chip mt-6">{tr('Today’s Coffeed')}</Link>
       </div>
     );
   }
@@ -135,51 +136,52 @@ const CoffeedPage = ({ date, lang, stack, saved, onSave, onOpenStack }) => {
     <div className="mx-auto max-w-3xl">
       <header className="border-b-2 border-main pb-6">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase text-muted" style={{ letterSpacing: '0.14em' }}>
-          <span>No. {ed.issue} · {longDate(ed.date)}</span>
-          <span>{ed.readMinutes} min read</span>
+          <span>{tr('No. {n}', { n: ed.issue })} · {longDate(ed.date)}</span>
+          <span>{tr('{n} min read', { n: ed.readMinutes })}</span>
         </div>
         <div className="mt-4 flex items-end justify-between gap-4">
           <div>
             <h1 className="font-heading text-6xl leading-none text-main md:text-7xl">Coffeed</h1>
-            <p className="mt-3 text-sm text-muted">The morning tech briefing. What matters, before your coffee gets cold.</p>
+            <p className="mt-3 text-sm text-muted">{tr('The morning tech briefing. What matters, before your coffee gets cold.')}</p>
           </div>
-          <div className="flex flex-col items-center text-main" title={`${readCount} of ${cards.length} read`}>
+          <div className="flex flex-col items-center text-main" title={`${tr('read')}: ${readCount}/${cards.length}`}>
             <Cup left={cards.length ? 1 - readCount / cards.length : 1} done={done} />
-            <span className="mt-1 text-[10px] uppercase text-muted" style={{ letterSpacing: '0.14em' }} aria-live="polite">{readCount}/{cards.length} read</span>
+            <span className="mt-1 text-[10px] uppercase text-muted" style={{ letterSpacing: '0.14em' }} aria-live="polite">{readCount}/{cards.length} {tr('read')}</span>
           </div>
         </div>
         <p className="mt-5 text-[15px] leading-relaxed text-main/85">
-          {isToday ? 'In the last 24 hours' : 'In those 24 hours'} Defrag read {ed.stats.articles} article{ed.stats.articles === 1 ? '' : 's'} from {ed.stats.sources} source{ed.stats.sources === 1 ? '' : 's'} and
-          merged {ed.stats.articles === ed.stats.events ? 'them' : 'duplicates'} into {ed.stats.events} event{ed.stats.events === 1 ? '' : 's'}.
-          {cards.length > 0 ? ` These ${cards.length + ed.quick.length} are worth your coffee.` : ''}
+          {tr(isToday ? 'In the last 24 hours: {articles}, {sources}, {events} after merging duplicates.' : 'In those 24 hours: {articles}, {sources}, {events} after merging duplicates.', {
+            articles: plural(ed.stats.articles, 'article'), sources: plural(ed.stats.sources, 'source'), events: plural(ed.stats.events, 'event'),
+          })}
+          {cards.length > 0 ? ` ${tr('Worth your coffee: {n}.', { n: cards.length + ed.quick.length })}` : ''}
         </p>
       </header>
 
       {!ed.lead ? (
-        <p className="py-16 text-center text-muted">A quiet day: nothing important enough crossed the wire.</p>
+        <p className="py-16 text-center text-muted">{tr('A quiet day: nothing important enough crossed the wire.')}</p>
       ) : (
         <>
           <section className="mt-8">
-            <SectionTitle>The big one</SectionTitle>
+            <SectionTitle>{tr('The big one')}</SectionTitle>
             <Story e={ed.lead} n={n(0)} big lang={lang} isSaved={isSaved(ed.lead)} onSave={onSave} onRead={onRead} />
           </section>
 
           {ed.top.length > 0 && (
             <section className="mt-10">
-              <SectionTitle>Worth knowing</SectionTitle>
+              <SectionTitle>{tr('Worth knowing')}</SectionTitle>
               {ed.top.map((e, i) => <Story key={e.id} e={e} n={n(i + 1)} lang={lang} isSaved={isSaved(e)} onSave={onSave} onRead={onRead} />)}
             </section>
           )}
 
           <section className="mt-10">
-            <SectionTitle>For your stack</SectionTitle>
+            <SectionTitle>{tr('For your stack')}</SectionTitle>
             {stack.length === 0 ? (
               <div className="card-dedsec flex flex-wrap items-center justify-between gap-4">
-                <p className="text-sm text-muted">Add the tools you use, and Coffeed gets a section about them every morning.</p>
-                <button className="btn-ink" onClick={onOpenStack}><Layers size={12} /> Add your stack</button>
+                <p className="text-sm text-muted">{tr('Add the tools you use, and Coffeed gets a section about them every morning.')}</p>
+                <button className="btn-ink" onClick={onOpenStack}><Layers size={12} />{' '}{tr('Add your stack')}</button>
               </div>
             ) : ed.stack.length === 0 ? (
-              <p className="text-sm text-muted">Nothing new about {stack.slice(0, 3).join(', ')}{stack.length > 3 ? ' and the rest of your stack' : ''}. A quiet morning for your tools.</p>
+              <p className="text-sm text-muted">{tr('Nothing new about your stack ({names}). A quiet morning for your tools.', { names: stack.slice(0, 3).join(', ') + (stack.length > 3 ? '…' : '') })}</p>
             ) : (
               ed.stack.map((e, i) => (
                 <Story key={e.id} e={e} n={n(1 + ed.top.length + i)} lang={lang} isSaved={isSaved(e)} onSave={onSave} onRead={onRead} />
@@ -189,14 +191,14 @@ const CoffeedPage = ({ date, lang, stack, saved, onSave, onOpenStack }) => {
 
           {ed.quick.length > 0 && (
             <section className="mt-10">
-              <SectionTitle>Quick sips</SectionTitle>
+              <SectionTitle>{tr('Quick sips')}</SectionTitle>
               <ul className="divide-y divide-base-border border-y border-base-border">
                 {ed.quick.map((e) => (
                   <li key={e.id}>
                     <Link to={eventPath(e)} className="flex items-baseline gap-3 py-3 hover:text-accent">
-                      <span className="w-16 shrink-0 text-[10px] uppercase text-muted" style={{ letterSpacing: '0.1em' }}>{TYPE_LABELS[e.event_type] || e.event_type}</span>
-                      <span className="min-w-0 flex-1 text-[15px] text-main">{lang === 'uk' && e.title_uk ? e.title_uk : e.title}</span>
-                      <span className="shrink-0 text-xs text-muted">{e.article_count} src</span>
+                      <span className="w-16 shrink-0 text-[10px] uppercase text-muted" style={{ letterSpacing: '0.1em' }}>{typeLabel(e.event_type)}</span>
+                      <span className="min-w-0 flex-1 text-[15px] text-main">{localized(e, 'title', lang)}</span>
+                      <span className="shrink-0 text-xs text-muted">{tr('{n} src', { n: e.article_count })}</span>
                     </Link>
                   </li>
                 ))}
@@ -208,34 +210,34 @@ const CoffeedPage = ({ date, lang, stack, saved, onSave, onOpenStack }) => {
 
       {ed.tip && (
         <section className="mt-10">
-          <SectionTitle>Tip of the day</SectionTitle>
+          <SectionTitle>{tr('Tip of the day')}</SectionTitle>
           <div className="card-dedsec [overflow-wrap:anywhere]">
             <a href={ed.tip.url} target="_blank" rel="noopener noreferrer" onClick={() => track('coffeed_tip_opened', { source: ed.tip.source })}
               className="text-[17px] leading-snug text-main hover:text-accent">
               {ed.tip.title} <ExternalLink size={12} className="inline align-baseline opacity-60" />
             </a>
-            {(ed.tip.what || ed.tip.what_uk) && (
-              <p className="mt-2 text-sm leading-relaxed text-main/75">{(lang === 'uk' && ed.tip.what_uk) || ed.tip.what}</p>
+            {ed.tip.what && (
+              <p className="mt-2 text-sm leading-relaxed text-main/75">{localized(ed.tip, 'what', lang)}</p>
             )}
             <p className="mt-3 text-xs text-muted">
-              From {ed.tip.source} · <Link to="/picks" className="text-accent hover:underline">More tools and tips in Picks</Link>
+              {tr('From {source}', { source: ed.tip.source })} · <Link to="/picks" className="text-accent hover:underline">{tr('More tools and tips in Picks')}</Link>
             </p>
           </div>
         </section>
       )}
 
       <footer className="mt-12 text-center">
-        <p className="font-heading text-2xl text-main">{done ? 'Cup finished. You’re up to date.' : 'That’s the cup.'}</p>
+        <p className="font-heading text-2xl text-main">{done ? tr('Cup finished. You’re up to date.') : tr('That’s the cup.')}</p>
         <p className="mt-2 text-sm text-muted">
           {isToday
-            ? `Next Coffeed: ${nextOut.toLocaleDateString([], { weekday: 'long' })}, ${nextOut.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} your time.`
-            : 'This is an earlier edition.'}
+            ? tr('Next Coffeed: {day}, {time} your time.', { day: nextOut.toLocaleDateString(locale(), { weekday: 'long' }), time: clock(nextOut) })
+            : tr('This is an earlier edition.')}
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-          {ed.prev && <Link to={`/coffeed/${ed.prev}`} className="chip"><ArrowLeft size={11} /> Previous edition</Link>}
-          {!isToday && <Link to="/coffeed" className="chip">Today’s Coffeed</Link>}
-          {ed.next && <Link to={`/coffeed/${ed.next}`} className="chip">Next edition <ArrowRight size={11} /></Link>}
-          <ShareButton title={`Coffeed No. ${ed.issue}: the morning tech briefing`} />
+          {ed.prev && <Link to={`/coffeed/${ed.prev}`} className="chip"><ArrowLeft size={11} />{' '}{tr('Previous edition')}</Link>}
+          {!isToday && <Link to="/coffeed" className="chip">{tr('Today’s Coffeed')}</Link>}
+          {ed.next && <Link to={`/coffeed/${ed.next}`} className="chip">{tr('Next edition')}{' '}<ArrowRight size={11} /></Link>}
+          <ShareButton title={`${tr('Coffeed No. {n}', { n: ed.issue })} | Defrag`} />
         </div>
       </footer>
     </div>

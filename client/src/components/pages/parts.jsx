@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Share2, Check, ChevronRight } from 'lucide-react';
 import Link from '../Link';
 import { track } from '../../lib/analytics';
+import { tr } from '../../lib/i18n';
 
 /** "Feed › Companies › OpenAI": items with `to` are links, the last one is the current page. */
 export const PageCrumbs = ({ items }) => (
-  <nav className="mb-5 flex flex-wrap items-center gap-1 text-[11px] uppercase text-muted" style={{ letterSpacing: '0.14em' }} aria-label="Breadcrumb">
+  <nav className="mb-5 flex flex-wrap items-center gap-1 text-[11px] uppercase text-muted" style={{ letterSpacing: '0.14em' }} aria-label={tr('Breadcrumb')}>
     {items.map((it, i) => (
       <span key={i} className="flex items-center gap-1">
         {i > 0 && <ChevronRight size={11} aria-hidden="true" />}
@@ -38,7 +39,7 @@ export const ShareButton = ({ title }) => {
   };
   return (
     <button onClick={share} className="btn-ink" aria-live="polite">
-      {copied ? <Check size={12} /> : <Share2 size={12} />}{copied ? 'Link copied' : 'Share'}
+      {copied ? <Check size={12} /> : <Share2 size={12} />}{copied ? tr('Link copied') : tr('Share')}
     </button>
   );
 };
@@ -46,9 +47,9 @@ export const ShareButton = ({ title }) => {
 const RANGES = [[7, '7D'], [30, '30D'], [60, '60D']];
 
 export const RangeToggle = ({ days, setDays }) => (
-  <div className="flex gap-1.5" role="group" aria-label="Period">
+  <div className="flex gap-1.5" role="group" aria-label={tr('Period')}>
     {RANGES.map(([d, label]) => (
-      <button key={d} className={`chip ${days === d ? 'chip-on' : ''}`} aria-pressed={days === d} onClick={() => setDays(d)}>{label}</button>
+      <button key={d} className={`chip ${days === d ? 'chip-on' : ''}`} aria-pressed={days === d} onClick={() => setDays(d)}>{tr(label)}</button>
     ))}
   </div>
 );
@@ -59,7 +60,7 @@ export const NotFound = ({ title, text, children }) => (
     <p className="mt-2 text-sm text-muted">{text}</p>
     <div className="mt-6 flex flex-wrap justify-center gap-2">
       {children}
-      <Link to="/" className="chip">Back to the feed</Link>
+      <Link to="/" className="chip">{tr('Back to the feed')}</Link>
     </div>
   </div>
 );

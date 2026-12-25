@@ -79,6 +79,10 @@ async function loadClusterIndex() {
   return new ClusterIndex(data || []);
 }
 
+/** Spanish has no columns of its own: it is kept in the row's meta as { es: { title, summary } }. */
+export const withSpanish = (meta, { title_es: title, summary_es: summary }) =>
+  (title && summary ? { ...meta, es: { title, summary } } : { ...meta });
+
 /** Scores, clusters and stores one item whose features are known. */
 async function saveItem(item, features, text, index, stats) {
   const src = item.source;
@@ -110,7 +114,7 @@ async function saveItem(item, features, text, index, stats) {
     stack_tags: features.stack_tags,
     cve_ids: cveIds,
     score_breakdown: breakdown,
-    meta: item.meta || {},
+    meta: withSpanish(item.meta, features),
   };
 
   const probe = { title: row.title, entities: row.entities, cve_ids: row.cve_ids };
@@ -221,7 +225,7 @@ export async function runDefragProcess() {
     const batches = chunk(ready, config.llmBatchSize);
     for (let b = 0; b < batches.length; b++) {
       const batch = batches[b];
-      const estimate = batch.reduce((sum, r) => sum + estimateTokens(r.text.slice(0, 2200)) + 580, 0);
+      const estimate = batch.reduce((sum, r) => sum + estimateTokens(r.text.slice(0, 2200)) + (config.enableEs ? 780 : 580), 0);
       let stopReason = null;
       let handled = false; // this batch was sent (its articles are saved, failed or counted as deferred)
       if (!ingestBudgetAllows(budget, estimate)) stopReason = "daily LLM budget reached";

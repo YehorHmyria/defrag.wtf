@@ -6,7 +6,8 @@ import {
   _test, classifyRateLimit, parseRetryText, parseBatchResponse, extractBatch, extractFeatures,
   extractionTokenCap, answerFromContext, normalizeCitations,
 } from "../server/ai.js";
-import { isLowValue, llmAllowance, selectForRun, chunk } from "../server/pipeline.js";
+import { isLowValue, llmAllowance, selectForRun, chunk, withSpanish } from "../server/pipeline.js";
+import { groupEvents } from "../server/api.js";
 
 const DAILY_MSG =
   "429 Rate limit reached for model `openai/gpt-oss-20b` in organization `org_x` service tier `on_demand` on requests per day (RPD): Limit 100, Used 100, Requested 1. Please try again in 14m24s.";
@@ -290,4 +291,17 @@ test("Ask: does not keep a visitor waiting when the model's minute is used up", 
   await assert.rejects(() => answerFromContext("q", "[1] ctx"), (err) => err.quota === true && err.quotaKind === "WAIT");
   assert.equal(client.calls.length, 0);
   assert.equal(budgetFor(config.askModel).blockedForSec(), 0, "the model itself is not blocked");
+});
+
+test("Spanish: extracted, kept in meta next to the source's own data, and given to visitors as title_es", async () => {
+  _test.setClient(fakeClient([reply({ items: [item(0, { title_es: "Título 0", summary_es: ["Dato 0"] }), item(1)] })]));
+  const { results } = await extractBatch(articles(2));
+  assert.deepEqual([results[0].title_es, results[0].summary_es, results[1].title_es], ["Título 0", "• Dato 0", null]);
+  const meta = withSpanish({ hn_points: 5 }, results[0]);
+  assert.deepEqual(meta, { hn_points: 5, es: { title: "Título 0", summary: "• Dato 0" } });
+  assert.deepEqual(withSpanish(undefined, results[1]), {});
+  const row = (id, extra) => ({ id, event_id: "e", title: "T", impact_score: 80, published_at: "2026-12-25T10:00:00Z", source_name: "InfoQ", ...extra });
+  const [ev] = groupEvents([row("a", { meta })]);
+  assert.deepEqual([ev.title_es, ev.summary_es, ev.articles[0].meta], ["Título 0", "• Dato 0", { hn_points: 5 }]);
+  assert.equal(groupEvents([row("b", { meta: null })])[0].title_es, null);
 });

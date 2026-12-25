@@ -7,14 +7,15 @@ import TicketCard from './TicketCard';
 import AsciiBackdrop from './AsciiBackdrop';
 import LoadingState from './LoadingState';
 import { getEvents } from '../lib/api';
-import { TYPE_LABELS } from '../lib/format';
+import { typeLabel } from '../lib/format';
+import { tr, plural } from '../lib/i18n';
 
 const Seg = ({ value, onChange, options }) => (
   <div className="flex border border-base-border" role="group">
     {options.map(([v, label]) => (
       <button key={v} onClick={() => onChange(v)} aria-pressed={value === v}
         className={`px-3 py-2.5 text-xs lg:py-1 tracking-wider transition-colors ${value === v ? 'bg-accent text-primary' : 'text-muted hover:text-main'}`}>
-        {label}
+        {tr(label)}
       </button>
     ))}
   </div>
@@ -48,7 +49,7 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
       setEvents((prev) => (p === 1 ? res.events : [...prev, ...res.events]));
       setPage(p);
     } catch {
-      setError('Backend unreachable. Check the server and Supabase connection.');
+      setError(true);
     } finally {
       setLoading(false);
       setMoreLoading(false);
@@ -76,12 +77,12 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
         <Seg value={type} onChange={withTrack('type', setType)} options={[['signal', 'SIGNAL'], ['all', 'ALL'], ['trash', 'NOISE']]} />
         <Seg value={days} onChange={withTrack('days', setDays)} options={[[1, '24H'], [2, '48H'], [7, '7D']]} />
         <label className="flex items-center gap-2 text-xs text-muted">
-          SORT
+          {tr('SORT')}
           <select value={sort} onChange={(e) => withTrack('sort', setSort)(e.target.value)} className="bg-primary border border-base-border text-main px-2 py-2.5 text-xs lg:py-1">
-            <option value="impact">Impact</option>
-            <option value="recent">Newest</option>
-            <option value="coverage">Most covered</option>
-            <option value="relevance">My stack</option>
+            <option value="impact">{tr('Impact')}</option>
+            <option value="recent">{tr('Newest')}</option>
+            <option value="coverage">{tr('Most covered')}</option>
+            <option value="relevance">{tr('My stack')}</option>
           </select>
         </label>
       </div>
@@ -89,7 +90,7 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
       <div className="flex flex-wrap items-center gap-1.5 mb-5 sm:mb-6">
         {TYPES.map((t) => (
           <button key={t} className={`chip ${eventType === t ? 'chip-on' : ''}`} onClick={() => withTrack('event_type', setEventType)(eventType === t ? null : t)}>
-            {TYPE_LABELS[t]}
+            {typeLabel(t)}
           </button>
         ))}
         {[['entity', entity, () => setEntity(null)], ['tag', tag && `#${tag}`, () => setTag(null)]].map(([k, v, clear]) =>
@@ -97,17 +98,17 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
             <button key={k} className="chip chip-on" onClick={clear}>{v} <X size={11} /></button>
           ) : null
         )}
-        <span className="ml-auto text-[11px] text-muted">{shown.length} / {total} events</span>
+        <span className="ml-auto text-[11px] text-muted">{shown.length} / {plural(total, 'event')}</span>
       </div>
 
       {loading ? <LoadingState /> : error ? (
         <div className="border border-hot/50 bg-hot/10 p-8 text-center">
-          <p className="text-hot mb-4">{error}</p>
-          <button className="btn-dedsec" onClick={() => load(1)}>Retry</button>
+          <p className="text-hot mb-4">{tr('News did not load. Check your connection and try again.')}</p>
+          <button className="btn-dedsec" onClick={() => load(1)}>{tr('Retry')}</button>
         </div>
       ) : shown.length === 0 ? (
         <div className="text-center py-24 text-muted border border-dashed border-base-border">
-          No events match. Try the ALL filter or a wider time range.
+          {tr('No events match. Try the ALL filter or a wider time range.')}
         </div>
       ) : (
         <div className="space-y-4 animate-[fadeIn_0.3s_ease-out]">
@@ -116,9 +117,9 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
               <AsciiBackdrop />
               <div className="relative mx-auto max-w-6xl px-4">
                 <div className="mb-5 flex flex-col gap-2 sm:mb-10 sm:gap-4 md:flex-row md:items-end md:justify-between">
-                  <h2 className="font-heading text-4xl sm:text-5xl text-main">Top signal</h2>
+                  <h2 className="font-heading text-4xl sm:text-5xl text-main">{tr('Top signal')}</h2>
                   <p className="max-w-md text-[15px] leading-snug text-muted">
-                    The highest-impact event of the last {days === 1 ? '24 hours' : `${days} days`}, merged from every source that covered it.
+                    {tr('The highest-impact event of the last {period}, merged from every source that covered it.', { period: days === 1 ? tr('24 hours') : plural(days, 'day') })}
                   </p>
                 </div>
                 <TicketCard event={hero} lang={lang} isSaved={isSaved(hero)} onSave={onSave} />
@@ -131,7 +132,7 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
           {events.length < total && (
             <div className="text-center pt-2">
               <button className="btn-dedsec" disabled={moreLoading} onClick={() => load(page + 1)}>
-                {moreLoading ? 'Loading…' : `Load more (${total - events.length})`}
+                {moreLoading ? tr('Loading…') : tr('Load more ({n})', { n: total - events.length })}
               </button>
             </div>
           )}

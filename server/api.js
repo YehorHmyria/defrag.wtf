@@ -13,7 +13,8 @@ import { budgetSnapshot } from "./budget.js";
 import { buildEventMap } from "./eventmap.js";
 import { checkQuestion, isGrounded, createDailyQuota, REFUSAL, SERVICE_ANSWER } from "./askguard.js";
 import { entityPage, indexEntities, rankEntities, relatedEvents } from "./entities.js";
-import { isIndexable, hasUkrainian } from "./seo.js";
+import { isIndexable, LANGS, hasLang } from "./seo.js";
+import { samples } from "./staging.js";
 import { SYMBOLS, PRICE_SOURCES, MARKET_INDEX, getCandles } from "./markets.js";
 import { assetsFor, countBySymbol, marketView, eventMarket } from "./marketstats.js";
 import { buildEdition, resolveEditionDate, currentEditionDate, editionWindow, neighbours, ARCHIVE_DAYS } from "./coffeed.js";
@@ -92,7 +93,10 @@ async function fetchAll(hours, max = 6000) {
   return out;
 }
 
-function groupEvents(articles, stack = []) {
+/** An article's meta for visitors: without the Spanish text, which the event carries itself. */
+const publicMeta = ({ es: _es, ...meta } = {}) => meta;
+
+export function groupEvents(articles, stack = []) {
   const groups = new Map();
   for (const a of articles) {
     const key = a.event_id || a.id;
@@ -104,13 +108,16 @@ function groupEvents(articles, stack = []) {
     const timeline = [...list].sort((a, b) => new Date(a.published_at) - new Date(b.published_at));
     const entityCount = new Map();
     list.forEach((a) => (a.entities || []).forEach((e) => entityCount.set(e.name, (entityCount.get(e.name) || 0) + 1)));
+    const es = top.meta?.es || list.map((a) => samples.get(a.id)).find(Boolean);
     const matched = [...new Set(list.flatMap((a) => matchStack(a, stack)))];
     return {
       id,
       title: top.title,
       title_uk: top.title_uk,
+      title_es: es?.title || null,
       summary: top.summary,
       summary_uk: top.summary_uk,
+      summary_es: es?.summary || null,
       short_tag: top.short_tag,
       event_type: top.event_type,
       max_impact: top.impact_score,
@@ -131,7 +138,7 @@ function groupEvents(articles, stack = []) {
         source_kind: a.source_kind,
         url: a.original_url,
         published_at: a.published_at,
-        meta: a.meta,
+        meta: publicMeta(a.meta || {}),
       })),
     };
   });
@@ -319,7 +326,7 @@ export async function loadEntity(slug, days = 30) {
 export async function sitemapData() {
   const articles = await entityWindow(30);
   return cached("sitemap", 600_000, async () => ({
-    events: groupEvents(articles).filter(isIndexable).map((e) => ({ id: e.id, title: e.title, last_seen: e.last_seen, uk: hasUkrainian(e) })),
+    events: groupEvents(articles).filter(isIndexable).map((e) => ({ id: e.id, title: e.title, last_seen: e.last_seen, langs: LANGS.filter((l) => hasLang(e, l)) })),
     entities: rankEntities(articles, { limit: 300 }).map((e) => ({ slug: e.slug, last_seen: e.last_seen })),
   }))();
 }

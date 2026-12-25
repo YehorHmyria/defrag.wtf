@@ -4,6 +4,8 @@ import { forceSimulation, forceLink, forceManyBody, forceCollide, forceX, forceY
 import { rng, easeInOut } from '../lib/untangle';
 import { palette } from '../lib/theme';
 import AsciiBackdrop from './AsciiBackdrop';
+import { typeLabel, kindLabel } from '../lib/format';
+import { tr, plural } from '../lib/i18n';
 
 const DURATION = 5200; // ms for the full untangle
 const DELAY = 350;
@@ -415,8 +417,8 @@ const EventMap = ({ map, events, selected, onSelect, view, onViewChange, played,
       x: sx, y: sy,
       title: node.label,
       sub: node.kind === 'hub'
-        ? `${node.type} · ${node.count} event${node.count === 1 ? '' : 's'} · click to list`
-        : `impact ${node.impact} · ${node.sources} source${node.sources === 1 ? '' : 's'}${ev?.event_type ? ` · ${ev.event_type}` : ''}`,
+        ? `${kindLabel(node.type)} · ${plural(node.count, 'event')} · ${tr('click to list')}`
+        : `${tr('impact')} ${node.impact} · ${plural(node.sources, 'source')}${ev?.event_type ? ` · ${typeLabel(ev.event_type)}` : ''}`,
     });
   };
 
@@ -461,7 +463,7 @@ const EventMap = ({ map, events, selected, onSelect, view, onViewChange, played,
         onPointerCancel={onPointerUp}
         onPointerLeave={onPointerLeave}
         role="img"
-        aria-label="Event map: entities as hubs, their news as dots. Scroll to zoom, drag to pan, click a hub to list its news below."
+        aria-label={tr('Event map: entities as hubs, their news as dots. Scroll to zoom, drag to pan, click a hub to list its news below.')}
       />
 
       {tip && (
@@ -473,7 +475,7 @@ const EventMap = ({ map, events, selected, onSelect, view, onViewChange, played,
       )}
 
       <div className="absolute right-3 top-3 flex flex-col gap-1">
-        {[[Plus, () => zoomBy(1.35), 'Zoom in'], [Minus, () => zoomBy(1 / 1.35), 'Zoom out'], [Maximize2, fit, 'Fit to view'], [RotateCcw, play, 'Replay the defrag animation']].map(([Icon, fn, label]) => (
+        {[[Plus, () => zoomBy(1.35), tr('Zoom in')], [Minus, () => zoomBy(1 / 1.35), tr('Zoom out')], [Maximize2, fit, tr('Fit to view')], [RotateCcw, play, tr('Replay the defrag animation')]].map(([Icon, fn, label]) => (
           <button key={label} onClick={fn} title={label} aria-label={label} disabled={animating && Icon !== RotateCcw}
             className="flex h-7 w-7 items-center justify-center border border-white/20 bg-black/30 opacity-70 hover:opacity-100 disabled:opacity-30">
             <Icon size={13} />
@@ -481,7 +483,7 @@ const EventMap = ({ map, events, selected, onSelect, view, onViewChange, played,
         ))}
       </div>
       <div className="pointer-events-none absolute left-4 bottom-3 right-14 text-[10px] uppercase opacity-60" style={{ letterSpacing: '0.18em' }}>
-        {animating ? 'dots = news · lines = noise' : 'hubs = entities · dots = news · dashed = shared stories · scroll to zoom · drag to pan'}
+        {animating ? tr('dots = news · lines = noise') : tr('hubs = entities · dots = news · dashed = shared stories · scroll to zoom · drag to pan')}
       </div>
     </div>
   );

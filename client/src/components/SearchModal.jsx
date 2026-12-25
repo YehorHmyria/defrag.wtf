@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { searchArticles } from '../lib/api';
 import { Search, Command, CornerDownLeft } from 'lucide-react';
+import { tr, localized, locale } from '../lib/i18n';
 
 /* 
   Props:
@@ -8,7 +9,7 @@ import { Search, Command, CornerDownLeft } from 'lucide-react';
   - onClose: function
   - articles: array of { id, title, impact_score, original_url, short_tag }
 */
-const SearchModal = ({ isOpen, onClose }) => {
+const SearchModal = ({ isOpen, onClose, lang }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
@@ -84,20 +85,20 @@ const SearchModal = ({ isOpen, onClose }) => {
              ref={inputRef}
              type="text"
              className="flex-1 bg-transparent border-none outline-none text-main font-mono placeholder-muted text-lg"
-             placeholder="Search database..."
+             placeholder={tr('Search database...')}
              value={query}
              onChange={(e) => setQuery(e.target.value)}
              autoComplete="off"
            />
            <div className="hidden md:flex items-center text-xs text-neutral-500 border border-neutral-800 px-2 py-1 rounded select-none">
-             ESC to close
+             {tr('ESC to close')}
            </div>
         </div>
 
         {/* Filters / Quick Actions (Only show if no query yet) */}
         {query === '' && (
           <div className="px-4 py-2 bg-secondary text-[10px] text-muted font-mono tracking-widest border-b border-base-border">
-            TIP: supports phrases and operators, e.g. "zero day" -chrome  ·  last 30 days
+            {tr('TIP: search in English; phrases and operators work, e.g. "zero day" -chrome · last 30 days')}
           </div>
         )}
 
@@ -105,7 +106,7 @@ const SearchModal = ({ isOpen, onClose }) => {
         <div className="max-h-[60vh] overflow-y-auto custom-scrollbar">
            {filteredArticles.length === 0 ? (
              <div className="p-8 text-center text-neutral-500 font-mono">
-                {query ? '// NO MATCHING RECORDS FOUND' : '// READY FOR INPUT'}
+                {tr(query ? '// NO MATCHING RECORDS FOUND' : '// READY FOR INPUT')}
              </div>
            ) : (
              <ul className="py-2">
@@ -128,10 +129,10 @@ const SearchModal = ({ isOpen, onClose }) => {
                             {article.short_tag}
                           </span>
                         )}
-                        <span className="opacity-70">{new Date(article.published_at).toLocaleDateString()}</span>
+                        <span className="opacity-70">{new Date(article.published_at).toLocaleDateString(locale())}</span>
                      </div>
                      <h3 className={`font-mono truncate ${index === selectedIndex ? 'text-main' : 'text-muted'}`}>
-                       {article.title}
+                       {localized({ ...article, title_es: article.meta?.es?.title }, 'title', lang)}
                      </h3>
                    </div>
                    
@@ -147,7 +148,7 @@ const SearchModal = ({ isOpen, onClose }) => {
         {/* Footer */}
         <div className="px-4 py-2 bg-secondary border-t border-base-border text-[10px] text-muted flex justify-between font-mono">
            <span>ROOT@DEFRAG:~$ _</span>
-           <span>{filteredArticles.length} RECORDS</span>
+           <span>{tr('RECORDS: {n}', { n: filteredArticles.length })}</span>
         </div>
       </div>
     </div>

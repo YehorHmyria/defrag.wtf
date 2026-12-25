@@ -1,16 +1,18 @@
+import { tr } from './i18n.js';
+
 export function timeAgo(iso) {
   const s = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (s < 3600) return `${Math.max(1, Math.floor(s / 60))}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+  if (s < 3600) return tr('{n}m ago', { n: Math.max(1, Math.floor(s / 60)) });
+  if (s < 86400) return tr('{n}h ago', { n: Math.floor(s / 3600) });
+  return tr('{n}d ago', { n: Math.floor(s / 86400) });
 }
 
 export function gap(fromIso, toIso) {
   const m = Math.round((new Date(toIso) - new Date(fromIso)) / 60000);
-  if (m < 1) return 'first';
-  if (m < 60) return `+${m}m`;
-  if (m < 1440) return `+${Math.round(m / 60)}h`;
-  return `+${Math.round(m / 1440)}d`;
+  if (m < 1) return tr('first');
+  if (m < 60) return tr('+{n}m', { n: m });
+  if (m < 1440) return tr('+{n}h', { n: Math.round(m / 60) });
+  return tr('+{n}d', { n: Math.round(m / 1440) });
 }
 
 export const TYPE_LABELS = {
@@ -20,6 +22,9 @@ export const TYPE_LABELS = {
 };
 
 export const KIND_LABELS = { COMPANY: 'Company', PRODUCT: 'Product', TECH: 'Technology', PERSON: 'Person' };
+
+export const typeLabel = (type) => tr(TYPE_LABELS[type] || type);
+export const kindLabel = (kind) => tr(KIND_LABELS[kind] || kind);
 
 export const hotTypes = new Set(['SECURITY', 'OUTAGE', 'DEPRECATION']);
 

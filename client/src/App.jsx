@@ -23,11 +23,12 @@ import CoffeedPage from './components/pages/CoffeedPage';
 import MarketsPage from './components/pages/MarketsPage';
 import PicksPage from './components/pages/PicksPage';
 import Footer from './components/Footer';
-import { useRoute, navigate, isUkPath } from './lib/router';
+import { useRoute, navigate, langOfPath, pathInLang } from './lib/router';
 import { track } from './lib/analytics';
 import { useLocalStorage, useSessionState, useAsync } from './lib/hooks';
 import { getAlerts, getStats } from './lib/api';
 import { normalizeSaved } from './lib/format';
+import { setLanguage, tr } from './lib/i18n';
 
 // Bottom-right force-defrag button: switched off, code kept.
 const SHOW_FLOATING_TOOLS = false;
@@ -45,9 +46,11 @@ function App() {
 
   const [tab, setTab] = useState(() => (window.location.hash.slice(1) || 'feed'));
   const [stack, setStack] = useLocalStorage('defrag_stack', []);
-  const [lang, setLang] = useLocalStorage('defrag_lang', 'en');
-  // a Ukrainian address opens in Ukrainian (and stays so on the next pages)
-  useEffect(() => { if (isUkPath(window.location.pathname)) setLang('uk'); }, [setLang]);
+  const [keptLang, setLang] = useLocalStorage('defrag_lang', 'en');
+  // a /uk or /es address opens in its language (and stays so on the next pages)
+  const lang = langOfPath(window.location.pathname) || keptLang;
+  setLanguage(lang); // before the children render
+  useEffect(() => { setLang(lang); document.documentElement.lang = lang; }, [lang, setLang]);
   const [savedRaw, setSaved] = useLocalStorage('defrag_saved_items', []);
   const saved = savedRaw.map(normalizeSaved);
 
@@ -61,7 +64,8 @@ function App() {
   // home tabs live in the hash (/#graph); replaceState keeps "back" for leaving pages, not for tab clicks
   useEffect(() => {
     if (onPage) return;
-    const home = isUkPath(window.location.pathname) ? '/uk' : '/';
+    const inPath = langOfPath(window.location.pathname);
+    const home = inPath ? `/${inPath}` : '/';
     const want = tab === 'feed' ? home : `/#${tab}`;
     if (window.location.pathname + window.location.hash !== want) window.history.replaceState(null, '', want);
     track('tab_viewed', { tab });
@@ -99,10 +103,8 @@ function App() {
   const switchLang = (l) => {
     setLang(l);
     track('lang_switched', { lang: l });
-    // leaving Ukrainian on a /uk address: drop the prefix, or a reload would switch the language back
-    if (l !== 'uk' && isUkPath(window.location.pathname)) {
-      window.history.replaceState(null, '', (window.location.pathname.replace(/^\/uk/, '') || '/') + window.location.hash);
-    }
+    // the language in the address wins over the kept one, so it has to follow the choice
+    window.history.replaceState(null, '', pathInLang(window.location.pathname, l) + window.location.search + window.location.hash);
   };
 
   const goTab = (id) => {
@@ -166,7 +168,7 @@ function App() {
           {!onPage && tab === 'ask' && <AskView />}
           {!onPage && tab === 'saved' && (
             saved.length === 0 ? (
-              <div className="text-center py-24 text-muted border border-dashed border-base-border">Nothing saved yet. Use “save” on any event.</div>
+              <div className="text-center py-24 text-muted border border-dashed border-base-border">{tr('Nothing saved yet. Use “save” on any event.')}</div>
             ) : (
               <div className="space-y-4">
                 {saved.map((e) => <EventCard key={e.id} event={e} lang={lang} isSaved onSave={toggleSave} />)}
@@ -178,7 +180,7 @@ function App() {
       <Footer festive={festive} lang={lang} onReplayIntro={() => { window.scrollTo(0, 0); setSplash(true); }} />
       <BottomNav tab={activeTab} setTab={goTab} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} festive={festive} />
 
-      <SearchModal isOpen={isSearchOpen} onClose={() => setSearchOpen(false)} />
+      <SearchModal lang={lang} isOpen={isSearchOpen} onClose={() => setSearchOpen(false)} />
       <StackDrawer isOpen={isStackOpen} onClose={() => setStackOpen(false)} stack={stack} setStack={setStack} />
       {SHOW_FLOATING_TOOLS && (
         <DefragButton onDefragComplete={() => window.location.reload()} />

@@ -1,5 +1,6 @@
 import Ledger from './Ledger';
 import { timeAgo } from '../lib/format';
+import { tr } from '../lib/i18n';
 
 const Cell = ({ label, value, hot }) => (
   <div className="border-r border-dashed border-base-border px-2 py-2 last:border-r-0 sm:px-4 sm:py-3">
@@ -11,14 +12,14 @@ const Cell = ({ label, value, hot }) => (
 const StatsStrip = ({ stats: s }) => (
   <Ledger className="mb-5 sm:mb-8" >
     <div className="flex justify-between border-b border-dashed border-base-border px-4 py-2 text-[10px] tracking-[0.18em] text-muted uppercase">
-      <span>Ledger · last 24h</span>
-      <span>{s?.running ? 'syncing…' : s?.last_ingest ? `synced ${timeAgo(s.last_ingest)}` : ''}</span>
+      <span>{tr('Ledger · last 24h')}</span>
+      <span>{s?.running ? tr('syncing…') : s?.last_ingest ? tr('synced {ago}', { ago: timeAgo(s.last_ingest) }) : ''}</span>
     </div>
     <div className="grid grid-cols-4">
-      <Cell label="Events" value={s?.events_24h} />
-      <Cell label="High signal" value={s?.signal_24h} hot />
-      <Cell label="Merged" value={s ? s.articles_24h - s.events_24h : null} />
-      <Cell label="Sources" value={s ? `${s.sources_active}/${s.sources_total}` : null} />
+      <Cell label={tr('Events')} value={s?.events_24h} />
+      <Cell label={tr('High signal')} value={s?.signal_24h} hot />
+      <Cell label={tr('Merged')} value={s ? s.articles_24h - s.events_24h : null} />
+      <Cell label={tr('Sources')} value={s ? `${s.sources_active}/${s.sources_total}` : null} />
     </div>
   </Ledger>
 );

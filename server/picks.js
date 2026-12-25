@@ -239,7 +239,7 @@ const BATCH = 10;
 const DESCRIBE_TOP = 40; // only the best-ranked items get a model description
 const MAX_BATCHES_PER_DAY = 10;
 
-const described = new Map(); // id -> { kind, what, what_uk, stack_tags }
+const described = new Map(); // id -> { kind, what, what_uk, what_es, stack_tags }
 let state = { items: [], report: [], at: 0, loading: null };
 let budget = { day: "", used: 0 };
 let describing = null;
@@ -251,7 +251,7 @@ export function applyDescriptions(items, map) {
     .map((p) => {
       const d = map.get(p.id);
       if (!d) return p;
-      return { ...p, kind: d.kind, what: d.what, what_uk: d.what_uk, tags: [...new Set([...d.stack_tags, ...p.tags])].slice(0, 6) };
+      return { ...p, kind: d.kind, what: d.what, what_uk: d.what_uk, what_es: d.what_es, tags: [...new Set([...d.stack_tags, ...p.tags])].slice(0, 6) };
     });
 }
 
@@ -303,5 +303,5 @@ export function tipOfDay(items, to) {
   const end = Date.parse(to);
   const inWindow = items.filter((p) => p.kind === "TIP" && Date.parse(p.publishedAt) < end && Date.parse(p.publishedAt) >= end - 2 * DAY);
   const pick = inWindow.find((p) => p.what) || inWindow[0];
-  return pick ? { id: pick.id, title: pick.title, url: pick.url, source: pick.source, what: pick.what || pick.text, what_uk: pick.what_uk || null, discussion: pick.discussion } : null;
+  return pick ? { id: pick.id, title: pick.title, url: pick.url, source: pick.source, what: pick.what || pick.text, what_uk: pick.what_uk || null, what_es: pick.what_es || null, discussion: pick.discussion } : null;
 }

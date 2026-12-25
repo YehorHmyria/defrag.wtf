@@ -2,13 +2,13 @@ import { ExternalLink, Bookmark, BookmarkCheck } from 'lucide-react';
 import CredibilityBadge from './CredibilityBadge';
 import Link from './Link';
 import { eventPath, companyPath, hasEventPage } from '../lib/slug';
-import { timeAgo, bullets, TYPE_LABELS } from '../lib/format';
+import { timeAgo, bullets, typeLabel } from '../lib/format';
+import { tr, plural, localized } from '../lib/i18n';
 
 /** "Ticket" card for the top event: notches + dashed divider (Knowledge Hub card). Sits on a dark band. */
 const TicketCard = ({ event, index = 1, lang, isSaved, onSave }) => {
-  const useUk = lang === 'uk' && event.title_uk;
-  const title = useUk ? event.title_uk : event.title;
-  const summary = bullets(lang === 'uk' && event.summary_uk ? event.summary_uk : event.summary);
+  const title = localized(event, 'title', lang);
+  const summary = bullets(localized(event, 'summary', lang));
   const first = event.articles[0];
 
   return (
@@ -16,8 +16,8 @@ const TicketCard = ({ event, index = 1, lang, isSaved, onSave }) => {
       {/* left: label row + headline */}
       <div className="flex flex-col justify-between gap-4 p-5 md:min-h-[260px] md:gap-10 sm:p-9">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] uppercase text-muted" style={{ letterSpacing: '0.34px' }}>
-          <span>Event {String(index).padStart(3, '0')}</span>
-          <span>{timeAgo(event.first_seen)} · {event.article_count} source{event.article_count > 1 ? 's' : ''}</span>
+          <span>{tr('Event')} {String(index).padStart(3, '0')}</span>
+          <span>{timeAgo(event.first_seen)} · {plural(event.article_count, 'source')}</span>
         </div>
         <h3 className="font-heading text-3xl sm:text-4xl lg:text-5xl leading-[1.05] text-main">
           {hasEventPage(event)
@@ -32,9 +32,9 @@ const TicketCard = ({ event, index = 1, lang, isSaved, onSave }) => {
         <span className="hidden md:block absolute -left-3 -bottom-3 h-6 w-6 rounded-full bg-[#232323]" aria-hidden="true" />
         <div>
           <div className="mb-4 flex flex-wrap items-center gap-1.5">
-            {event.event_type && <span className="chip">{TYPE_LABELS[event.event_type] || event.event_type}</span>}
+            {event.event_type && <span className="chip">{typeLabel(event.event_type)}</span>}
             <CredibilityBadge credibility={event.credibility} />
-            {event.articles.some((a) => a.meta?.mock) && <span className="chip border-dashed" title="Demo data, not real news">DEMO</span>}
+            {event.articles.some((a) => a.meta?.mock) && <span className="chip border-dashed" title={tr('Demo data, not real news')}>DEMO</span>}
             {event.entities.slice(0, 3).map((e) => (
               <Link key={e} to={companyPath(e)} className="chip">{e}</Link>
             ))}
@@ -44,9 +44,9 @@ const TicketCard = ({ event, index = 1, lang, isSaved, onSave }) => {
           </ul>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <a href={first.url} target="_blank" rel="noopener noreferrer" className="btn-ink">Read <ExternalLink size={12} /></a>
+          <a href={first.url} target="_blank" rel="noopener noreferrer" className="btn-ink">{tr('Read')}{' '}<ExternalLink size={12} /></a>
           <button onClick={() => onSave?.(event)} className="btn-ink" aria-pressed={isSaved}>
-            {isSaved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />}{isSaved ? 'Saved' : 'Save'}
+            {isSaved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />}{isSaved ? tr('Saved') : tr('Save')}
           </button>
           <span className="ml-auto text-[11px] uppercase text-muted" style={{ letterSpacing: '0.34px' }}>
             {[...new Set(event.articles.map((a) => a.source_name))].slice(0, 3).join(' · ')}

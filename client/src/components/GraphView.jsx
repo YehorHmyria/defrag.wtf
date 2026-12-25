@@ -7,7 +7,9 @@ import Link from './Link';
 import { companyPath } from '../lib/slug';
 import { getMap } from '../lib/api';
 import { track } from '../lib/analytics';
+import { kindLabel } from '../lib/format';
 import { useAsync, useSessionState } from '../lib/hooks';
+import { tr, plural } from '../lib/i18n';
 
 const RANGES = [[1, '24H'], [2, '48H'], [7, '7D']];
 const VIEW_KEY = 'defrag_graph_view';
@@ -57,37 +59,36 @@ const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
     hub = hubs.get(sel.id);
     list = data.events.filter((e) => e.hubs.includes(sel.id));
     title = hub.name;
-    sub = `${hub.type} · ${hub.count} event${hub.count === 1 ? '' : 's'} in the last ${days === 1 ? '24 hours' : `${days} days`}` +
-      (list.length < hub.count ? ` · top ${list.length} by impact` : '');
+    sub = `${kindLabel(hub.type)} · ${plural(hub.count, 'event')} · ${days === 1 ? tr('24 hours') : plural(days, 'day')}` +
+      (list.length < hub.count ? ` · ${tr('top {n} by impact', { n: list.length })}` : '');
   } else if (data && sel?.type === 'event') {
     const ev = data.events.find((e) => e.id === sel.id);
     list = [ev];
-    title = 'Selected story';
-    sub = ev.hubs.length ? `Linked to ${ev.hubs.map((h) => hubs.get(h)?.name).filter(Boolean).join(', ')}` : null;
+    title = tr('Selected story');
+    sub = ev.hubs.length ? tr('Linked to {names}', { names: ev.hubs.map((h) => hubs.get(h)?.name).filter(Boolean).join(', ') }) : null;
   }
 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-heading text-3xl mb-1">Event map</h2>
+          <h2 className="font-heading text-3xl mb-1">{tr('Event map')}</h2>
           <p className="max-w-xl text-xs text-muted">
-            The most mentioned companies and technologies are hubs; every dot is a news event about them.
-            Scroll to zoom, drag to pan, click a hub to list its news below.
+            {tr('The most mentioned companies and technologies are hubs; every dot is a news event about them. Scroll to zoom, drag to pan, click a hub to list its news below.')}
           </p>
         </div>
-        <div className="flex border border-base-border" role="group" aria-label="Time range">
+        <div className="flex border border-base-border" role="group" aria-label={tr('Time range')}>
           {RANGES.map(([v, l]) => (
             <button key={v} onClick={() => changeDays(v)} aria-pressed={days === v}
-              className={`px-3 py-1 text-xs ${days === v ? 'bg-accent text-primary' : 'text-muted hover:text-main'}`}>{l}</button>
+              className={`px-3 py-1 text-xs ${days === v ? 'bg-accent text-primary' : 'text-muted hover:text-main'}`}>{tr(l)}</button>
           ))}
         </div>
       </div>
 
       {loading ? <LoadingState rows={3} /> : error ? (
-        <div className="text-hot text-center py-16">Map unavailable.</div>
+        <div className="text-hot text-center py-16">{tr('Map unavailable.')}</div>
       ) : data.hubs.length === 0 ? (
-        <div className="text-center py-24 text-muted border border-dashed border-base-border">No news in this range yet. Pick a wider range.</div>
+        <div className="text-center py-24 text-muted border border-dashed border-base-border">{tr('No news in this range yet. Pick a wider range.')}</div>
       ) : (
         <div className="relative">
         <EventMap
@@ -107,7 +108,7 @@ const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
           <button onClick={toList}
             className="absolute bottom-10 left-1/2 flex -translate-x-1/2 items-center gap-1.5 border border-white/25 bg-black/70 px-3 py-1.5 text-[11px] uppercase text-white hover:bg-black/90"
             style={{ letterSpacing: '0.12em' }}>
-            {sel.type === 'hub' ? `${title} · ${list.length} news below` : 'Story below'} <ArrowDown size={12} />
+            {sel.type === 'hub' ? `${title} · ${tr('news below: {n}', { n: list.length })}` : tr('Story below')} <ArrowDown size={12} />
           </button>
         )}
         </div>
@@ -115,7 +116,7 @@ const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
 
       <section ref={listRef} className="scroll-mt-28 pt-8" aria-live="polite">
         {!sel ? (
-          data?.hubs?.length ? <p className="text-xs text-muted">Click a hub on the map to list its news here.</p> : null
+          data?.hubs?.length ? <p className="text-xs text-muted">{tr('Click a hub on the map to list its news here.')}</p> : null
         ) : (
           <>
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -127,15 +128,15 @@ const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
                 {hub && (
                   <>
                     <Link className="chip" to={companyPath(hub.name)}>
-                      {hub.name} page <ArrowUpRight size={12} />
+                      {tr('{name} page', { name: hub.name })} <ArrowUpRight size={12} />
                     </Link>
                     <button className="chip" onClick={() => onOpenEntity(hub.name)}>
-                      All in feed <ArrowUpRight size={12} />
+                      {tr('All in feed')}{' '}<ArrowUpRight size={12} />
                     </button>
                   </>
                 )}
-                <button className="chip" onClick={() => setSelected(null)} aria-label="Clear selection">
-                  Clear <X size={12} />
+                <button className="chip" onClick={() => setSelected(null)} aria-label={tr('Clear selection')}>
+                  {tr('Clear')} <X size={12} />
                 </button>
               </div>
             </div>

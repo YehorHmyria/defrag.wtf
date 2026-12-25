@@ -12,9 +12,10 @@ import { slugify } from "./server/slug.js";
 import { SOURCES } from "./server/sources.js";
 import { SYMBOLS } from "./server/markets.js";
 import {
-  eventPath, eventPathUk, eventBody, eventBodyUk, homeBodyUk, hasUkrainian, isIndexable, rssFeed, eventFeedItem, companyBody, editionBody, homeBody, directoryBody, picksBody, marketsBody, textBody,
+  eventPath, eventPathIn, eventBody, eventBodyIn, homeBodyIn, LANGS, hasLang, isHomeReady, PAGE_TEXT, isIndexable, rssFeed, eventFeedItem, companyBody, editionBody, homeBody, directoryBody, picksBody, marketsBody, textBody,
   esc, jsonLdScript, breadcrumbs, newsArticle, itemList, robotsTxt, llmsTxt,
 } from "./server/seo.js";
+import { loadSamples } from "./server/staging.js";
 import { ingestProxy } from "./server/ingest.js";
 import { contentSecurityPolicy, inlineScriptHashes, securityHeaders } from "./server/security.js";
 
@@ -102,7 +103,7 @@ const page = (load) => async (req, res) => {
   if (!meta) return sendIndex(res, notFound(), 404);
   if (meta.redirect) {
     const q = req.originalUrl.indexOf("?");
-    return res.redirect(301, meta.redirect + (q >= 0 ? req.originalUrl.slice(q) : ""));
+    return res.redirect(meta.temporary ? 302 : 301, meta.redirect + (q >= 0 ? req.originalUrl.slice(q) : ""));
   }
   sendIndex(res, { image: OG_IMAGE, ...meta });
 };
@@ -110,11 +111,13 @@ const decodeSafe = (s) => { try { return decodeURIComponent(s); } catch { return
 const crumbs = (...trail) => breadcrumbs(SITE, [["Defrag", "/"], ...trail]);
 
 app.get("/", page(async () => {
-  const [events, editions] = [await soft(loadTopEvents(30), 4000, []), editionDates().slice(0, 7)];
+  const [top, editions] = [await soft(loadTopEvents(60), 4000, []), editionDates().slice(0, 7)];
+  const events = top.slice(0, 30);
   return {
     title: "Defrag: tech news merged into events, with explainable impact scores",
-    description: "Tech news from 12 sources merged into events, with summaries in English and Ukrainian and impact scores computed in code. Morning briefing, markets and a directory of companies.",
+    description: "Tech news from 12 sources merged into events, with summaries in English, Ukrainian and Spanish and impact scores computed in code. Morning briefing, markets and a directory of companies.",
     url: `${SITE}/`,
+    alternates: homeAlternates(top),
     jsonLd: jsonLdScript(SITE, [itemList(SITE, events.map((e) => [e.title, eventPath(e)]))]),
     body: homeBody(events, editions),
   };
@@ -147,53 +150,64 @@ app.get(["/event/:id", "/event/:id/:slug"], page(async (req) => {
   };
 }));
 
-// ---- Ukrainian pages: the same events, for readers and search in Ukrainian -------------------------
+// ---- Ukrainian and Spanish pages: the same events, for readers and search in those languages ------
 function alternates(ev) {
-  if (!hasUkrainian(ev) || !isIndexable(ev)) return {};
+  const langs = isIndexable(ev) ? LANGS.filter((l) => hasLang(ev, l)) : [];
+  if (!langs.length) return {};
   const en = `${SITE}${eventPath(ev)}`;
-  return { en, uk: `${SITE}${eventPathUk(ev)}`, "x-default": en };
+  return { en, ...Object.fromEntries(langs.map((l) => [l, `${SITE}${eventPathIn(l, ev)}`])), "x-default": en };
+}
+function homeAlternates(events) {
+  const langs = LANGS.filter((l) => isHomeReady(events, l));
+  return langs.length ? { en: `${SITE}/`, ...Object.fromEntries(langs.map((l) => [l, `${SITE}/${l}`])), "x-default": `${SITE}/` } : {};
 }
 
-app.get("/uk", page(async () => {
-  const events = (await soft(loadTopEvents(60), 4000, [])).filter(hasUkrainian).slice(0, 30);
-  return {
-    title: "Новини технологій українською: головні події дня | Defrag",
-    description: "Головні новини технологій українською: релізи, вразливості, збої та дослідження з 12 джерел, об'єднані в події з оцінкою впливу.",
-    url: `${SITE}/uk`,
-    lang: "uk",
-    alternates: { en: `${SITE}/`, uk: `${SITE}/uk`, "x-default": `${SITE}/` },
-    jsonLd: jsonLdScript(SITE, [itemList(SITE, events.map((e) => [e.title_uk, eventPathUk(e)]))]),
-    body: homeBodyUk(events),
-  };
-}));
+for (const lang of LANGS) {
+  const text = PAGE_TEXT[lang];
 
-app.get(["/uk/event/:id", "/uk/event/:id/:slug"], page(async (req) => {
-  const ev = await loadEvent(req.params.id);
-  if (!ev) return null;
-  if (!hasUkrainian(ev)) return { redirect: eventPath(ev) };
-  const path_ = eventPathUk(ev);
-  if (req.params.id !== ev.id || (req.params.slug ?? "") !== decodeSafe(slugify(ev.title))) return { redirect: path_ };
-  const related = await soft(loadRelated(ev), 3000, []);
-  const description = describe(ev.summary_uk);
-  const url = `${SITE}${path_}`;
-  return {
-    title: `${ev.title_uk} | Defrag`,
-    description,
-    url,
-    lang: "uk",
-    type: "article",
-    ...(isIndexable(ev) ? {} : { robots: "noindex, follow" }),
-    alternates: alternates(ev),
-    jsonLd: jsonLdScript(SITE, [{
-      ...newsArticle(SITE, {
-        url, headline: ev.title_uk, description, published: ev.first_seen, modified: ev.last_seen, section: ev.event_type,
-        about: ev.entities || [], sources: (ev.articles || []).map((a) => a.url).filter(Boolean),
-      }),
-      inLanguage: "uk",
-    }]),
-    body: eventBodyUk(ev, related),
-  };
-}));
+  app.get(`/${lang}`, page(async () => {
+    const top = await soft(loadTopEvents(60), 4000, []);
+    const events = top.filter((e) => hasLang(e, lang)).slice(0, 30);
+    return {
+      title: text.title,
+      description: text.description,
+      url: `${SITE}/${lang}`,
+      lang,
+      ...(isHomeReady(top, lang) ? { alternates: homeAlternates(top) } : { robots: "noindex, follow" }),
+      jsonLd: jsonLdScript(SITE, [itemList(SITE, events.map((e) => [e[`title_${lang}`], eventPathIn(lang, e)]))]),
+      body: homeBodyIn(lang, events),
+    };
+  }));
+
+  app.get([`/${lang}/event/:id`, `/${lang}/event/:id/:slug`], page(async (req) => {
+    const ev = await loadEvent(req.params.id);
+    if (!ev) return null;
+    if (!hasLang(ev, lang)) return { redirect: eventPath(ev), temporary: true };
+    const path_ = eventPathIn(lang, ev);
+    if (req.params.id !== ev.id || (req.params.slug ?? "") !== decodeSafe(slugify(ev.title))) return { redirect: path_ };
+    const related = await soft(loadRelated(ev), 3000, []);
+    const headline = ev[`title_${lang}`];
+    const description = describe(ev[`summary_${lang}`]);
+    const url = `${SITE}${path_}`;
+    return {
+      title: `${headline} | Defrag`,
+      description,
+      url,
+      lang,
+      type: "article",
+      ...(isIndexable(ev) ? {} : { robots: "noindex, follow" }),
+      alternates: alternates(ev),
+      jsonLd: jsonLdScript(SITE, [{
+        ...newsArticle(SITE, {
+          url, headline, description, published: ev.first_seen, modified: ev.last_seen, section: ev.event_type,
+          about: ev.entities || [], sources: (ev.articles || []).map((a) => a.url).filter(Boolean),
+        }),
+        inLanguage: lang,
+      }]),
+      body: eventBodyIn(lang, ev, related),
+    };
+  }));
+}
 
 // ---- RSS ---------------------------------------------------------------------------------------
 const feed = (build) => async (req, res) => {
@@ -211,10 +225,13 @@ app.get("/feed.xml", feed(async () => rssFeed(SITE, {
   title: "Defrag: tech news, untangled", description: "High-impact tech news events, merged from 12 sources.",
   path: "/", self: "/feed.xml", items: (await loadRecentEvents()).map((e) => eventFeedItem(e)),
 })));
-app.get("/uk/feed.xml", feed(async () => rssFeed(SITE, {
-  title: "Defrag: новини технологій українською", description: "Важливі події технологій з 12 джерел, українською.",
-  path: "/uk", self: "/uk/feed.xml", lang: "uk", items: (await loadRecentEvents()).filter(hasUkrainian).map((e) => eventFeedItem(e, "uk")),
-})));
+for (const lang of LANGS) {
+  const { feedTitle: title, feedDescription: description } = PAGE_TEXT[lang];
+  app.get(`/${lang}/feed.xml`, feed(async () => rssFeed(SITE, {
+    title, description, path: `/${lang}`, self: `/${lang}/feed.xml`, lang,
+    items: (await loadRecentEvents()).filter((e) => hasLang(e, lang)).map((e) => eventFeedItem(e, lang)),
+  })));
+}
 app.get("/coffeed.xml", feed(async () => {
   const editions = (await Promise.all(editionDates().slice(0, 10).map((d) => soft(loadEdition(d), 8000, null)))).filter(Boolean);
   return rssFeed(SITE, {
@@ -336,7 +353,7 @@ app.get("/sitemap.xml", async (req, res) => {
     const urls = [
       url(`${SITE}/`, null, "hourly"),
       url(`${SITE}/directory`, null, "daily"),
-      url(`${SITE}/uk`, null, "hourly"),
+      ...LANGS.filter((l) => events.filter((e) => e.langs.includes(l)).length >= 5).map((l) => url(`${SITE}/${l}`, null, "hourly")),
       url(`${SITE}/privacy`, null, "yearly"),
       url(`${SITE}/coffeed`, null, "daily"),
       url(`${SITE}/markets`, null, "hourly"),
@@ -344,7 +361,7 @@ app.get("/sitemap.xml", async (req, res) => {
       ...editionDates().map((d) => url(`${SITE}/coffeed/${d}`, `${d}T04:00:00Z`, "yearly")),
       ...entities.map((e) => url(`${SITE}/company/${encodeURIComponent(e.slug)}`, e.last_seen, "daily")),
       ...events.map((e) => url(`${SITE}/event/${e.id}/${slugify(e.title)}`, e.last_seen, "weekly")),
-      ...events.filter((e) => e.uk).map((e) => url(`${SITE}${eventPathUk(e)}`, e.last_seen, "weekly")),
+      ...events.flatMap((e) => e.langs.map((l) => url(`${SITE}${eventPathIn(l, e)}`, e.last_seen, "weekly"))),
     ];
     res.type("application/xml").set("Cache-Control", "public, max-age=600")
       .send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`);
@@ -366,6 +383,7 @@ if (config.isConfigured && !config.staging) {
 const server = app.listen(config.port, () => {
   console.log(`\n🚀 Defrag.WTF backend on :${config.port}`);
   console.log(config.staging ? "🧪 Staging: no ingestion, no analytics, closed to search engines" : `⏰ Ingestion schedule: ${config.ingestCron} (UTC)`);
+  if (config.staging && config.isConfigured) loadSamples().catch((err) => console.error("❌ Staging samples:", err.message));
   console.log(`🔧 Manual: POST /api/defrag/run  (header x-defrag-secret)\n`);
 });
 

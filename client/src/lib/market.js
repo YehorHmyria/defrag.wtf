@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 /** Shared wording and colors for market moves after news (see server/marketstats.js). */
 export const BIG_Z = 2;
 
@@ -15,12 +16,12 @@ export const arrow = (x) => (x > 0 ? '▲' : x < 0 ? '▼' : '•');
 export const vsUsual = (m, short = false) => {
   if (!m || m.z === null || m.z === undefined) return '';
   const k = Math.abs(m.z);
-  if (k < 1) return short ? 'usual range' : 'within the usual range';
-  return short ? `${k.toFixed(1)}× usual` : `${k.toFixed(1)}× the usual ${horizonLabel(m)} move`;
+  if (k < 1) return tr(short ? 'usual range' : 'within the usual range');
+  return short ? tr('{k}× usual', { k: k.toFixed(1) }) : tr('{k}× the usual {h} move', { k: k.toFixed(1), h: horizonLabel(m) });
 };
 
 /** A move's horizon as the server labels it ("4 h", "1 day"); bare hours for older data. */
-export const horizonLabel = (m) => m?.label || `${m?.h ?? m} h`;
+export const horizonLabel = (m) => tr(m?.label || `${m?.h ?? m} h`);
 
 export const money = (x) =>
   x >= 1000 ? `$${Math.round(x).toLocaleString('en-US')}` : `$${x.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;

@@ -316,7 +316,7 @@ export function marketView({ symbol, name, kind = "crypto", days, candles, event
     .filter((e) => Date.parse(e.first_seen) >= from)
     .sort((a, b) => Date.parse(a.first_seen) - Date.parse(b.first_seen))
     .map((e) => ({
-      id: e.id, title: e.title, title_uk: e.title_uk, first_seen: e.first_seen, max_impact: e.max_impact,
+      id: e.id, title: e.title, title_uk: e.title_uk, title_es: e.title_es, first_seen: e.first_seen, max_impact: e.max_impact,
       event_type: e.event_type, article_count: e.article_count, entities: (e.entities || []).slice(0, 4),
       moves: reactionFor(mode, candles, Date.parse(e.first_seen), now, index)?.moves || null,
       overlaps: overlaps(about, e, overlapHours),

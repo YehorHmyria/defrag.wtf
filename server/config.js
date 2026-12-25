@@ -30,6 +30,8 @@ export const config = {
   askModel: env.ASK_MODEL || env.PICKS_MODEL || "openai/gpt-oss-120b",
   // Ukrainian title/summary doubles the output tokens; can be switched off.
   enableUk: env.ENABLE_UK !== "false",
+  // Spanish title/summary, stored in meta.es (no database change); can be switched off.
+  enableEs: env.ENABLE_ES !== "false",
 
   ingestCron: env.INGEST_CRON || "0 */3 * * *",
   maxPerRun: Number(env.MAX_PER_RUN) || 60,
@@ -44,8 +46,8 @@ export const config = {
   askReserveTokens: Number(env.ASK_RESERVE_TOKENS ?? 30000),
   // several articles per extraction request: fewer requests and the prompt is paid once per batch
   llmBatchSize: Math.max(1, Number(env.LLM_BATCH_SIZE) || 4),
-  // planning estimate of tokens per article in a batch (prompt share + article + JSON answer incl. Ukrainian)
-  llmTokensPerArticle: Number(env.LLM_TOKENS_PER_ARTICLE) || 1300,
+  // planning estimate of tokens per article in a batch (prompt share + article + JSON answer incl. Ukrainian and Spanish)
+  llmTokensPerArticle: Number(env.LLM_TOKENS_PER_ARTICLE) || 1500,
   // a single run may take at most this multiple of the average per-run share of the daily budget
   runsPerDay: Number(env.RUNS_PER_DAY) || 8,
   runShare: Number(env.RUN_SHARE) || 1.5,

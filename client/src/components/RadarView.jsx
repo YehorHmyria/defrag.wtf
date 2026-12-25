@@ -1,6 +1,7 @@
 import EventCard from './EventCard';
 import LoadingState from './LoadingState';
 import { Radar } from 'lucide-react';
+import { tr } from '../lib/i18n';
 
 const RadarView = ({ radar, stack, lang, saved, onSave, onOpenStack }) => {
   const { data, loading, error } = radar;
@@ -9,29 +10,29 @@ const RadarView = ({ radar, stack, lang, saved, onSave, onOpenStack }) => {
     return (
       <div className="text-center py-24 border border-dashed border-base-border">
         <Radar className="mx-auto mb-4 text-accent" size={36} />
-        <h2 className="text-3xl font-heading mb-2">STACK RADAR</h2>
+        <h2 className="text-3xl font-heading mb-2">{tr('STACK RADAR')}</h2>
         <p className="text-muted max-w-md mx-auto mb-6 text-sm">
-          Tell Defrag what you build with. It will flag only the vulnerabilities, deprecations and outages that touch your stack.
+          {tr('Tell Defrag what you build with. It will flag only the vulnerabilities, deprecations and outages that touch your stack.')}
         </p>
-        <button className="btn-dedsec" onClick={onOpenStack}>Set up my stack</button>
+        <button className="btn-dedsec" onClick={onOpenStack}>{tr('Set up my stack')}</button>
       </div>
     );
   }
   if (loading || !data) return <LoadingState rows={3} />;
-  if (error) return <div className="text-hot text-center py-16">Radar offline.</div>;
+  if (error) return <div className="text-hot text-center py-16">{tr('Radar offline.')}</div>;
 
   const alerts = data.alerts;
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-6 text-xs text-muted">
-        <span className="tracking-widest">WATCHING</span>
+        <span className="tracking-widest">{tr('WATCHING')}</span>
         {stack.map((s) => <span key={s} className="chip chip-on">{s}</span>)}
-        <button className="chip" onClick={onOpenStack}>edit</button>
+        <button className="chip" onClick={onOpenStack}>{tr('edit')}</button>
       </div>
       {alerts.length === 0 ? (
         <div className="text-center py-24 border border-dashed border-base-border">
-          <p className="text-accent text-lg mb-1">All quiet.</p>
-          <p className="text-muted text-sm">No security, deprecation or outage events touch your stack in the last 14 days.</p>
+          <p className="text-accent text-lg mb-1">{tr('All quiet.')}</p>
+          <p className="text-muted text-sm">{tr('No security, deprecation or outage events touch your stack in the last 14 days.')}</p>
         </div>
       ) : (
         <div className="space-y-4">

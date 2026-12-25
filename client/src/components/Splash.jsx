@@ -3,6 +3,7 @@ import { buildScribble, drawScribble } from '../lib/scribble';
 import { drawAsciiWipe } from '../lib/ascii';
 import { easeInOut } from '../lib/untangle';
 import { palette } from '../lib/theme';
+import { tr } from '../lib/i18n';
 
 // seconds
 const T = { draw: 0.9, unravelStart: 0.8, unravel: 2.0, word: 2.6, cover: 4.0, coverLen: 0.65, uncoverLen: 0.8 };
@@ -115,7 +116,7 @@ const Splash = ({ onDone }) => {
       ref={rootRef}
       className="fixed inset-0 z-[100] bg-primary cursor-pointer select-none"
       onClick={() => { skipRef.current = true; }}
-      role="dialog" aria-label="Defrag intro (press Enter to skip)"
+      role="dialog" aria-label={tr('Defrag intro (press Enter to skip)')}
     >
       <canvas ref={inkRef} className="absolute inset-0 h-full w-full" />
 
@@ -124,11 +125,11 @@ const Splash = ({ onDone }) => {
 
       {/* title block under the ring */}
       <div ref={textRef} className="absolute left-0 right-0 px-6 text-center opacity-0">
-        <div className="text-lg text-main">Tech news, untangled.</div>
-        <div className="mt-6 text-[11px] tracking-[0.2em] text-main uppercase">Events · Not articles</div>
+        <div className="text-lg text-main">{tr('Tech news, untangled.')}</div>
+        <div className="mt-6 text-[11px] tracking-[0.2em] text-main uppercase">{tr('Events · Not articles')}</div>
       </div>
 
-      <div className="absolute bottom-5 right-5 text-[11px] tracking-[0.2em] text-muted uppercase">Click or press Enter to skip</div>
+      <div className="absolute bottom-5 right-5 text-[11px] tracking-[0.2em] text-muted uppercase">{tr('Click or press Enter to skip')}</div>
 
       <canvas ref={wipeRef} className="pointer-events-none absolute inset-0 h-full w-full" />
 

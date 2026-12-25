@@ -4,6 +4,7 @@ import { buildScribble, drawScribble } from '../lib/scribble';
 import { easeInOut } from '../lib/untangle';
 import { palette } from '../lib/theme';
 import AsciiBackdrop from './AsciiBackdrop';
+import { tr } from '../lib/i18n';
 
 const WORD = 'defrag';
 const SCRAMBLE = 'abcdefghklmnprstuxyz0123456789#%/<>';
@@ -107,7 +108,7 @@ const Hero = ({ stats, onEnter }) => {
 
       <div className="relative mx-auto flex max-w-3xl flex-col items-center px-4 pt-6 pb-8 text-center sm:pt-10 sm:pb-14">
         <div className="mb-6 hidden text-[11px] sm:block uppercase text-muted" style={{ letterSpacing: '0.18em' }}>
-          Tech news hub · 12 sources · synced {stats?.last_ingest ? 'live' : 'daily'}
+          {tr('Tech news hub · 12 sources')}
         </div>
 
         {/* the ring: the thread is drawn into this box by the canvas */}
@@ -115,11 +116,10 @@ const Hero = ({ stats, onEnter }) => {
           <h1 ref={wordRef} className="font-heading font-semibold tracking-tight text-hot" style={{ fontSize: 'min(9.6vw, 70px)' }}>defrag</h1>
         </div>
 
-        <p className="mt-4 text-lg sm:mt-6 text-main">Tech news, untangled.</p>
+        <p className="mt-4 text-lg sm:mt-6 text-main">{tr('Tech news, untangled.')}</p>
 
         <p className="mt-5 hidden max-w-lg sm:block text-sm leading-relaxed text-muted">
-          Five outlets, one story, ten headlines. Defrag reads every source, merges duplicates into events,
-          scores each one with an explainable formula and links the companies and technologies behind them.
+          {tr('Five outlets, one story, ten headlines. Defrag reads every source, merges duplicates into events, scores each one with an explainable formula and links the companies and technologies behind them.')}
         </p>
 
         <div className="mt-5 flex sm:mt-7 flex-wrap items-center justify-center gap-x-8 gap-y-5">
@@ -127,7 +127,7 @@ const Hero = ({ stats, onEnter }) => {
           <div className="flex items-end gap-3">
             <span className="font-heading text-5xl leading-none tabular-nums text-main">{lerpInt(before, after, p)}</span>
             <span className="pb-1 text-[11px] uppercase text-muted" style={{ letterSpacing: '0.15em' }}>
-              {p < 0.5 ? 'articles in 24h' : 'events after merge'}
+              {p < 0.5 ? tr('articles in 24h') : tr('events after merge')}
               <span className="ml-2 border border-base-border bg-secondary px-1.5 py-0.5 text-main">{before} → {after}</span>
             </span>
           </div>
@@ -135,10 +135,10 @@ const Hero = ({ stats, onEnter }) => {
 
         <div className="flex flex-wrap justify-center gap-3">
           <button onClick={onEnter} className="flex items-center gap-2 bg-[#232323] px-5 py-3 text-xs uppercase text-white transition-colors hover:bg-[#3a3835]" style={{ letterSpacing: '0.34px' }}>
-            Enter the feed <ArrowDown size={14} />
+            {tr('Enter the feed')}{' '}<ArrowDown size={14} />
           </button>
           <button onClick={play} className="flex items-center gap-2 border border-base-border bg-secondary px-5 py-3 text-xs uppercase text-main transition-colors hover:border-accent hover:text-accent" style={{ letterSpacing: '0.34px' }}>
-            <RotateCcw size={13} /> Watch again
+            <RotateCcw size={13} />{' '}{tr('Watch again')}
           </button>
         </div>
         </div>

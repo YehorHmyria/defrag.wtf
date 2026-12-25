@@ -18,12 +18,16 @@ const SECTIONS = [
 
 export const ABOUT =
   "Defrag is a tech news aggregator. Articles from 12 tech sources are merged into events, each with a short summary " +
-  "in English and Ukrainian and an impact score that is computed in code from extracted features, so every score can be explained.";
+  "in English, Ukrainian and Spanish and an impact score that is computed in code from extracted features, so every score can be explained.";
 
 export const eventPath = (e) => `/event/${e.id}/${slugify(e.title)}`;
-/** Same event in Ukrainian; only for events that have a Ukrainian title and summary. */
-export const eventPathUk = (e) => `/uk${eventPath(e)}`;
-export const hasUkrainian = (e) => Boolean(e.title_uk && e.summary_uk);
+/** Languages with their own addresses: /uk, /es and /<lang>/event/... */
+export const LANGS = ["uk", "es"];
+/** Same event in another language; only for events that have a title and summary in it. */
+export const eventPathIn = (lang, e) => `/${lang}${eventPath(e)}`;
+export const hasLang = (e, lang) => Boolean(e[`title_${lang}`] && e[`summary_${lang}`]);
+/** A language's home page is worth indexing once it has some news of its own. */
+export const isHomeReady = (events, lang) => events.filter((e) => hasLang(e, lang)).length >= 5;
 
 /**
  * Worth a place in search results: covered by at least two sources, or high impact. A short summary of a
@@ -44,17 +48,10 @@ const link = (href, text) => `<a href="${esc(href)}">${esc(text)}</a>`;
 
 /** Page frame: site navigation, then the page's own content. */
 function frame(inner, lang = "en") {
-  if (lang === "uk") return frameUk(inner);
+  if (lang !== "en") return frameIn(lang, inner);
   const nav = SECTIONS.map(([href, name]) => link(href, name)).join(" · ");
   return `<div class="ssr"><nav aria-label="Sections"><strong>${link("/", "Defrag")}</strong> · ${nav}</nav><main>${inner}</main>` +
     `<footer><p>${esc(ABOUT)}</p><p>${link("/privacy", "Privacy")}</p></footer></div>`;
-}
-
-const ABOUT_UK =
-  "Defrag збирає новини технологій з 12 джерел, об'єднує статті про одну подію та рахує оцінку впливу за відкритою формулою.";
-function frameUk(inner) {
-  return `<div class="ssr" lang="uk"><nav aria-label="Розділи"><strong>${link("/uk", "Defrag")}</strong> · ${link("/uk", "Головне")} · ${link("/", "English")}</nav><main>${inner}</main>` +
-    `<footer><p>${esc(ABOUT_UK)}</p></footer></div>`;
 }
 
 const sourcesUk = (n) => {
@@ -62,26 +59,57 @@ const sourcesUk = (n) => {
   return `${n} ${one ? "джерело" : few ? "джерела" : "джерел"}`;
 };
 
-/** Ukrainian event page. */
-export function eventBodyUk(e, related = []) {
+/** Everything the translated pages say, per language. */
+export const PAGE_TEXT = {
+  uk: {
+    name: "Українською",
+    about: "Defrag збирає новини технологій з 12 джерел, об'єднує статті про одну подію та рахує оцінку впливу за відкритою формулою.",
+    sections: "Розділи", home: "Головне", heading: "Новини технологій українською", top: "Головні події",
+    sources: "Джерела", related: "Схожі події", impact: "вплив", count: sourcesUk,
+    title: "Новини технологій українською: головні події дня | Defrag",
+    description: "Головні новини технологій українською: релізи, вразливості, збої та дослідження з 12 джерел, об'єднані в події з оцінкою впливу.",
+    feedTitle: "Defrag: новини технологій українською", feedDescription: "Важливі події технологій з 12 джерел, українською.",
+  },
+  es: {
+    name: "En español",
+    about: "Defrag reúne noticias de tecnología de 12 fuentes, agrupa los artículos sobre un mismo evento y calcula su impacto con una fórmula abierta.",
+    sections: "Secciones", home: "Inicio", heading: "Noticias de tecnología en español", top: "Eventos principales",
+    sources: "Fuentes", related: "Eventos relacionados", impact: "impacto", count: (n) => `${n} ${n === 1 ? "fuente" : "fuentes"}`,
+    title: "Noticias de tecnología en español: lo más importante del día | Defrag",
+    description: "Las principales noticias de tecnología en español: lanzamientos, vulnerabilidades, caídas e investigación de 12 fuentes, agrupadas en eventos con su impacto.",
+    feedTitle: "Defrag: noticias de tecnología en español", feedDescription: "Los eventos tecnológicos más importantes de 12 fuentes, en español.",
+  },
+};
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+
+function frameIn(lang, inner) {
+  const t = PAGE_TEXT[lang];
+  return `<div class="ssr" lang="${lang}"><nav aria-label="${t.sections}"><strong>${link(`/${lang}`, "Defrag")}</strong> · ${link(`/${lang}`, t.home)} · ${link("/", "English")}</nav><main>${inner}</main>` +
+    `<footer><p>${esc(t.about)}</p></footer></div>`;
+}
+
+/** Event page in another language. */
+export function eventBodyIn(lang, e, related = []) {
+  const t = PAGE_TEXT[lang];
   const sources = (e.articles || []).filter((a) => a.url)
     .map((a) => `<a href="${esc(a.url)}" rel="nofollow noopener">${esc(a.title || a.url)}</a> (${esc(a.source_name || "")})`);
-  const more = related.filter((r) => hasUkrainian(r));
+  const more = related.filter((r) => hasLang(r, lang));
   return frame(
-    `<article><h1>${esc(e.title_uk)}</h1><p>Вплив ${e.max_impact}/100 · ${sourcesUk(e.article_count)} · ${when(e.first_seen)}</p>` +
-    list(facts(e.summary_uk).map(esc)) +
-    (sources.length ? `<h2>Джерела</h2>${list(sources)}` : "") +
+    `<article><h1>${esc(e[`title_${lang}`])}</h1><p>${capital(t.impact)} ${e.max_impact}/100 · ${t.count(e.article_count)} · ${when(e.first_seen)}</p>` +
+    list(facts(e[`summary_${lang}`]).map(esc)) +
+    (sources.length ? `<h2>${t.sources}</h2>${list(sources)}` : "") +
     `<p>${link(eventPath(e), "Read in English")}</p>` +
-    (more.length ? `<h2>Схожі події</h2>${list(more.map((r) => link(eventPathUk(r), r.title_uk)))}` : "") + `</article>`,
-    "uk",
+    (more.length ? `<h2>${t.related}</h2>${list(more.map((r) => link(eventPathIn(lang, r), r[`title_${lang}`])))}` : "") + `</article>`,
+    lang,
   );
 }
 
-export function homeBodyUk(events) {
+export function homeBodyIn(lang, events) {
+  const t = PAGE_TEXT[lang];
   return frame(
-    `<h1>Новини технологій українською</h1><p>${esc(ABOUT_UK)}</p><h2>Головні події</h2>` +
-    list(events.map((e) => `${link(eventPathUk(e), e.title_uk)} <small>(вплив ${e.max_impact}/100, ${sourcesUk(e.article_count)})</small><br>${esc(describe(e.summary_uk, 300))}`)),
-    "uk",
+    `<h1>${t.heading}</h1><p>${esc(t.about)}</p><h2>${t.top}</h2>` +
+    list(events.map((e) => `${link(eventPathIn(lang, e), e[`title_${lang}`])} <small>(${t.impact} ${e.max_impact}/100, ${t.count(e.article_count)})</small><br>${esc(describe(e[`summary_${lang}`], 300))}`)),
+    lang,
   );
 }
 
@@ -103,6 +131,7 @@ export function eventBody(e, related = [], pages = null) {
     `<article><h1>${esc(e.title)}</h1>` +
     `<p>${esc(e.event_type || e.short_tag || "")} · impact ${e.max_impact}/100 · ${e.article_count} source${e.article_count === 1 ? "" : "s"} · first seen ${when(e.first_seen)}</p>` +
     list(facts(e.summary).map(esc)) + uk +
+    LANGS.filter((l) => hasLang(e, l)).map((l) => `<p>${link(eventPathIn(l, e), PAGE_TEXT[l].name)}</p>`).join("") +
     (sources.length ? `<h2>Sources</h2>${list(sources)}` : "") +
     (e.entities?.length ? `<h2>Mentioned</h2>${list(e.entities.map((n) => (!pages || pages.has(slugify(n)) ? link(companyPath(n), n) : esc(n))))}` : "") +
     (e.cve_ids?.length ? `<h2>CVE</h2>${list(e.cve_ids.map(esc))}` : "") +
@@ -232,13 +261,13 @@ export function rssFeed(site, { title, description, path, self, lang = "en", ite
 }
 
 export function eventFeedItem(e, lang = "en") {
-  const uk = lang === "uk";
+  const own = lang === "en";
   return {
-    title: uk ? e.title_uk : e.title,
-    path: uk ? eventPathUk(e) : eventPath(e),
-    guid: `${uk ? "uk:" : ""}event:${e.id}`,
+    title: own ? e.title : e[`title_${lang}`],
+    path: own ? eventPath(e) : eventPathIn(lang, e),
+    guid: `${own ? "" : `${lang}:`}event:${e.id}`,
     date: e.first_seen,
-    html: list(facts(uk ? e.summary_uk : e.summary).map(esc)) + `<p>Impact ${e.max_impact}/100 · ${esc([...new Set((e.articles || []).map((a) => a.source_name))].join(", "))}</p>`,
+    html: list(facts(own ? e.summary : e[`summary_${lang}`]).map(esc)) + `<p>${own ? "Impact" : capital(PAGE_TEXT[lang].impact)} ${e.max_impact}/100 · ${esc([...new Set((e.articles || []).map((a) => a.source_name))].join(", "))}</p>`,
     categories: [e.event_type, ...(e.entities || []).slice(0, 5)].filter(Boolean),
   };
 }
@@ -268,7 +297,7 @@ export function llmsTxt(site, { sources = [], editions = [], entities = [], even
     `- [Picks](${site}/picks): new developer tools, tips and updates`,
     `- [Privacy](${site}/privacy): what is collected (cookie-free analytics) and how to switch it off`,
     "",
-    `- [RSS](${site}/feed.xml): new high-impact events; Coffeed: ${site}/coffeed.xml; Ukrainian: ${site}/uk/feed.xml`,
+    `- [RSS](${site}/feed.xml): new high-impact events; Coffeed: ${site}/coffeed.xml; Ukrainian: ${site}/uk/feed.xml; Spanish: ${site}/es/feed.xml`,
     "",
     "Each event has its own page at /event/<id>/<slug> with the summary, the score, links to the original articles and related events. " +
       "Each company or technology has a page at /company/<slug>.",

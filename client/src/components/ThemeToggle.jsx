@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { tr } from '../lib/i18n';
 
 // Legacy themes are kept in index.css but switched off (enabled: false), so they can't be selected.
 const ALL_THEMES = [
@@ -41,9 +42,9 @@ const ThemeToggle = () => {
     <button
       onClick={cycleTheme}
       className="chip whitespace-nowrap select-none"
-      title="Switch theme"
+      title={tr('Switch theme')}
     >
-      <span className="hidden sm:inline lg:hidden">THEME · </span>{THEMES[currentThemeIndex].label}
+      <span className="hidden sm:inline lg:hidden">{tr('THEME')} · </span>{tr(THEMES[currentThemeIndex].label)}
     </button>
   );
 };

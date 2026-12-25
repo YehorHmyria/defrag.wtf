@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { moveColor, pct, arrow, vsUsual, horizonLabel, money } from '../lib/market';
+import { tr, plural, localized, locale } from '../lib/i18n';
 
 const M = { top: 14, right: 64, bottom: 28, left: 8 };
 const HIT = 12; // px around a news dot that counts as pointing at it
@@ -15,7 +16,7 @@ function niceTicks(min, max, count = 4) {
   return out;
 }
 const axisMoney = (v) => (v >= 10_000 ? `$${(v / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}K` : `$${v.toLocaleString('en-US')}`);
-const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (t) => new Date(t).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** Nearest index with prices[i][0] <= t. */
 function indexAt(prices, t) {
@@ -97,7 +98,7 @@ const PriceChart = ({ prices, events, lang = 'en', onOpen, label, main = { h: 4,
     return { x, y, line, yTicks: niceTicks(lo, hi), xTicks, markers, iw, a0, a1 };
   }, [prices, events, w, h, mainH, tradingTime]);
 
-  if (!g) return <div className="py-16 text-center text-sm text-muted">No prices for this period.</div>;
+  if (!g) return <div className="py-16 text-center text-sm text-muted">{tr('No prices for this period.')}</div>;
 
   const pick = (mx, my) => {
     let best = null;
@@ -137,7 +138,7 @@ const PriceChart = ({ prices, events, lang = 'en', onOpen, label, main = { h: 4,
         ))}
         {g.xTicks.map((t) => (
           <text key={t} x={g.x(t)} y={h - 8} fontSize="11" fill={muted} textAnchor="middle">
-            {new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+            {new Date(t).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}
           </text>
         ))}
         {crossX !== null && <line x1={crossX} x2={crossX} y1={M.top} y2={h - M.bottom} stroke={muted} strokeWidth="1" />}
@@ -151,7 +152,7 @@ const PriceChart = ({ prices, events, lang = 'en', onOpen, label, main = { h: 4,
               <circle cx={m.x} cy={m.y} r={on ? 7 : 5} fill={pending ? surface : moveColor(m.four)}
                 stroke={pending ? 'var(--mkt-flat)' : surface} strokeWidth="2" />
               <circle cx={m.x} cy={m.y} r={HIT} fill="transparent" tabIndex={0} role="link"
-                aria-label={`${m.e.title}, ${when(m.t)}${m.four?.ret !== null && m.four?.ret !== undefined ? `, ${main.long} after: ${pct(m.four.ret)}` : ''}`}
+                aria-label={`${localized(m.e, 'title', lang)}, ${when(m.t)}${m.four?.ret !== null && m.four?.ret !== undefined ? `, ${tr('{h} after', { h: tr(main.long) })}: ${pct(m.four.ret)}` : ''}`}
                 onFocus={() => setHover({ kind: 'event', id: m.e.id })} onBlur={() => setHover(null)}
                 onKeyDown={(ev) => { if (ev.key === 'Enter') onOpen(m.e); }} style={{ outline: 'none' }} />
             </g>
@@ -169,25 +170,25 @@ const PriceChart = ({ prices, events, lang = 'en', onOpen, label, main = { h: 4,
           )}
           {hm && (
             <>
-              <div className="text-muted">{when(hm.t)} · {hm.e.article_count} source{hm.e.article_count === 1 ? '' : 's'}</div>
-              <div className="mt-1 text-[13px] leading-snug text-main">{lang === 'uk' && hm.e.title_uk ? hm.e.title_uk : hm.e.title}</div>
+              <div className="text-muted">{when(hm.t)} · {plural(hm.e.article_count, 'source')}</div>
+              <div className="mt-1 text-[13px] leading-snug text-main">{localized(hm.e, 'title', lang)}</div>
               <div className="mt-2 space-y-1">
                 {(hm.e.moves || []).map((m) => (
                   <div key={m.h} className="flex items-baseline gap-2">
                     <span className="w-11 shrink-0 text-muted">{horizonLabel(m)}</span>
                     <span className="inline-block h-[2px] w-3 self-center" style={{ background: moveColor(m) }} aria-hidden="true" />
-                    <span className="whitespace-nowrap font-semibold text-main" style={{ fontVariantNumeric: 'tabular-nums' }}>{m.pending ? 'measuring…' : `${arrow(m.ret)} ${pct(m.ret)}`}</span>
+                    <span className="whitespace-nowrap font-semibold text-main" style={{ fontVariantNumeric: 'tabular-nums' }}>{m.pending ? tr('measuring…') : `${arrow(m.ret)} ${pct(m.ret)}`}</span>
                     <span className="ml-auto whitespace-nowrap text-muted">{vsUsual(m, true)}</span>
                   </div>
                 ))}
               </div>
               {marketName && (hm.e.moves || []).some((m) => m.mkt !== undefined) && (
                 <div className="mt-1.5 text-muted">
-                  {marketName} over the same time: {(hm.e.moves || []).filter((m) => m.mkt !== undefined).map((m) => `${horizonLabel(m)} ${pct(m.mkt)}`).join(' · ')}
+                  {tr('{name} over the same time', { name: marketName })}: {(hm.e.moves || []).filter((m) => m.mkt !== undefined).map((m) => `${horizonLabel(m)} ${pct(m.mkt)}`).join(' · ')}
                 </div>
               )}
-              {hm.e.overlaps > 0 && <div className="mt-2 text-muted">{hm.e.overlaps} other news about it within {overlapHours} h: the move may belong to them too.</div>}
-              <div className="mt-2 text-muted">Click to open the event</div>
+              {hm.e.overlaps > 0 && <div className="mt-2 text-muted">{tr('Other news about it within {h} h: {n}. The move may belong to them too.', { h: overlapHours, n: hm.e.overlaps })}</div>}
+              <div className="mt-2 text-muted">{tr('Click to open the event')}</div>
             </>
           )}
         </div>

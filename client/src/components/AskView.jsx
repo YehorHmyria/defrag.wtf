@@ -3,6 +3,7 @@ import { Send } from 'lucide-react';
 import { askDefrag } from '../lib/api';
 import { track } from '../lib/analytics';
 import { useSessionState } from '../lib/hooks';
+import { tr } from '../lib/i18n';
 
 const EXAMPLES = ['What happened with Kubernetes recently?', 'Any new CVEs affecting Linux?', 'What did OpenAI release?'];
 
@@ -45,26 +46,26 @@ const AskView = () => {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <h2 className="text-3xl font-heading mb-1">ASK DEFRAG</h2>
-      <p className="text-xs text-muted mb-4">Answers are generated only from articles in the Defrag database and always cite them. No sources means no answer. Requests that are not about the news (code, texts, translations) are declined.</p>
+      <h2 className="text-3xl font-heading mb-1">{tr('ASK DEFRAG')}</h2>
+      <p className="text-xs text-muted mb-4">{tr('Answers are generated only from articles in the Defrag database and always cite them. No sources means no answer. Requests that are not about the news (code, texts, translations) are declined.')}</p>
 
       <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="flex gap-2 mb-3">
-        <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={300} placeholder="Ask about a technology, company or event…"
-          className="flex-1 bg-secondary border border-base-border px-4 py-3 outline-none focus:border-accent" />
-        <button className="btn-dedsec flex items-center gap-2" disabled={state.loading}><Send size={14} />Ask</button>
+        <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={300} placeholder={tr('Ask about a technology, company or event…')}
+          className="min-w-0 flex-1 bg-secondary border border-base-border px-4 py-3 outline-none focus:border-accent" />
+        <button className="btn-dedsec flex items-center gap-2" disabled={state.loading}><Send size={14} />{tr('Ask')}</button>
       </form>
       <div className="flex flex-wrap gap-1.5 mb-8">
         {EXAMPLES.map((ex) => <button key={ex} className="chip" onClick={() => { setQ(ex); ask(ex); }}>{ex}</button>)}
       </div>
 
-      {state.loading && <div className="text-accent animate-pulse">{'>'} searching the archive…</div>}
-      {state.error && <div className="text-hot">{state.error}</div>}
+      {state.loading && <div className="text-accent animate-pulse">{'>'} {tr('searching the archive…')}</div>}
+      {state.error && <div className="text-hot">{tr(state.error)}</div>}
       {state.result && (
         <div className="space-y-6 animate-[fadeIn_0.2s_ease-out]">
-          <div className="border border-accent/50 p-5"><Answer text={state.result.answer} sources={state.result.sources} /></div>
+          <div className="border border-accent/50 p-5"><Answer text={tr(state.result.answer)} sources={state.result.sources} /></div>
           {state.result.sources.length > 0 && (
             <ol className="text-xs space-y-1.5">
-              <li className="text-[10px] tracking-widest text-muted">SOURCES</li>
+              <li className="text-[10px] tracking-widest text-muted">{tr('SOURCES')}</li>
               {state.result.sources.map((s) => (
                 <li key={s.n}><a href={s.url} target="_blank" rel="noopener noreferrer" className="hover:text-accent">
                   <span className="text-accent">[{s.n}]</span> {s.title} <span className="text-muted">· {s.source_name} · {s.published_at.slice(0, 10)}</span>
