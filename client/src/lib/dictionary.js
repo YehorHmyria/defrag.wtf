@@ -12,6 +12,7 @@ export const DICT = {
   'Directory': ['Довідник', 'Directorio'],
   'Markets': ['Ринки', 'Mercados'],
   'Privacy': ['Приватність', 'Privacidad'],
+  'Support': ['Підтримати', 'Apoyar'],
   'More': ['Ще', 'Más'],
   'Intro': ['Заставка', 'Intro'],
   'Sections': ['Розділи', 'Secciones'],

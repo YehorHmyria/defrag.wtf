@@ -1,4 +1,5 @@
 import Link from './Link';
+import { supportReady } from '../lib/support';
 import { FestiveToggle } from './Festive';
 import { greetedYear } from '../lib/festive';
 import { tr } from '../lib/i18n';
@@ -11,6 +12,7 @@ const Footer = ({ onReplayIntro, festive, lang }) => (
         <Link to="/directory" className="hover:text-main">{tr('Directory')}</Link>
         <Link to="/picks" className="hover:text-main">{tr('Picks')}</Link>
         <Link to="/markets" className="hover:text-main">{tr('Markets')}</Link>
+        {supportReady && <Link to="/support" className="hover:text-main">{tr('Support')}</Link>}
         <Link to="/privacy" className="hover:text-main">{tr('Privacy')}</Link>
         <a href={lang === 'en' ? '/feed.xml' : `/${lang}/feed.xml`} className="hover:text-main">RSS</a>
         <a href="https://github.com/YehorHmyria/defrag.wtf" target="_blank" rel="noopener noreferrer" className="hover:text-main">GitHub</a>

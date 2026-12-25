@@ -2,13 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { spawn } from "node:child_process";
+import { nameFromTitles } from "../server/eventmap.js";
 
 // a stand-in for Supabase: 2500 one-article events, 1000 rows per answer at most
 const id = (i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
 const rows = Array.from({ length: 2500 }, (_, i) => ({
-  id: id(i), event_id: i % 2 ? id(i) : null, title: `Story ${i}`, summary: "• x", impact_score: i % 100, source_name: "Wired", source_kind: "rss",
+  id: id(i), event_id: i % 2 ? id(i) : null, title: `${i % 5 ? "Linux" : "Rust"} story ${i}`, summary: "• x", impact_score: i % 100, source_name: "Wired", source_kind: "rss",
   original_url: `https://example.com/${i}`, published_at: new Date(Date.UTC(2026, 11, 24) - i * 3600_000).toISOString(),
-  entities: [{ name: i % 5 ? "Linux" : "Rust", type: "TECH" }], stack_tags: [], cve_ids: [], meta: {},
+  // the oldest 500 come from before names were extracted
+  entities: i >= 2000 ? [] : [{ name: i % 5 ? "Linux" : "Rust", type: "TECH" }], stack_tags: [], cve_ids: [], meta: {},
 }));
 
 test("map of the whole archive reads past 1000 rows, and Ask is off unless switched on", async (t) => {
@@ -48,4 +50,14 @@ test("map of the whole archive reads past 1000 rows, and Ask is off unless switc
 
   const ask = await fetch(`${base}/api/ask`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: "What did OpenAI release?" }) });
   assert.equal(ask.status, 404);
+});
+
+test("old articles get known names from their titles, whole words and exact case only", () => {
+  const known = ["Meta", "Rust", "Claude Code", "Claude", "C++"].flatMap((name) => [1, 2, 3].map(() => ({ title: "x", entities: [{ name, type: "TECH" }] })));
+  const names = (title) => nameFromTitles([...known, { title, entities: null }]).at(-1).entities?.map((e) => e.name) || [];
+  assert.deepEqual(names("Meta ships a Rust compiler"), ["Meta", "Rust"]);
+  assert.deepEqual(names("The meta of rust and Metadata"), []);
+  assert.deepEqual(names("Claude Code 2 is out"), ["Claude Code"]);
+  assert.deepEqual(names("Why C++ still matters"), ["C++"]);
+  assert.deepEqual(nameFromTitles([{ title: "Meta", entities: [] }])[0].entities, []);
 });

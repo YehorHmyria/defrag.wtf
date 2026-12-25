@@ -87,6 +87,7 @@ test("ingest proxy: routes static files to the assets host and drops edge header
 test("client router knows the page URLs", async () => {
   const { parseRoute } = await import("../client/src/lib/router.js");
   assert.deepEqual(parseRoute("/privacy"), { name: "privacy" });
+  assert.deepEqual(parseRoute("/support"), { name: "support" });
   assert.deepEqual(parseRoute("/directory"), { name: "directory" });
   assert.deepEqual(parseRoute("/companies/"), { name: "directory" });
   assert.deepEqual(parseRoute("/company/c-plus-plus"), { name: "company", slug: "c-plus-plus" });

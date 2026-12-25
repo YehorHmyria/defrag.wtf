@@ -16,6 +16,7 @@ import {
   esc, jsonLdScript, breadcrumbs, newsArticle, itemList, robotsTxt, llmsTxt,
 } from "./server/seo.js";
 import { loadSamples } from "./server/staging.js";
+import { supportReady } from "./client/src/lib/support.js";
 import { ingestProxy } from "./server/ingest.js";
 import { contentSecurityPolicy, inlineScriptHashes, securityHeaders } from "./server/security.js";
 
@@ -320,6 +321,13 @@ app.get("/privacy", page(async () => ({
     "You can switch the analytics off on this page; the choice is kept in your browser.",
   ]),
 })));
+app.get("/support", page(async () => ({
+  title: "Support Defrag | Say thanks",
+  description: "Defrag is a free tech news hub without ads, made by one person. Ways to say thanks and to help.",
+  url: `${SITE}/support`,
+  robots: supportReady ? undefined : "noindex",
+  body: textBody("Say thanks", ["Defrag is free, has no ads and is made by one person. If it saves you time, you can help keep it running."]),
+})));
 app.get("/companies", (req, res) => res.redirect(301, "/directory"));
 app.get("/directory", page(async () => {
   const entities = await soft(loadTopEntities(100), 4000, []);
@@ -355,6 +363,7 @@ app.get("/sitemap.xml", async (req, res) => {
       url(`${SITE}/directory`, null, "daily"),
       ...LANGS.filter((l) => events.filter((e) => e.langs.includes(l)).length >= 5).map((l) => url(`${SITE}/${l}`, null, "hourly")),
       url(`${SITE}/privacy`, null, "yearly"),
+      ...(supportReady ? [url(`${SITE}/support`, null, "yearly")] : []),
       url(`${SITE}/coffeed`, null, "daily"),
       url(`${SITE}/markets`, null, "hourly"),
       url(`${SITE}/picks`, null, "hourly"),

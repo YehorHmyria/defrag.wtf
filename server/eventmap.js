@@ -64,3 +64,31 @@ export function buildEventMap(events, articles, { hubs = 18, perHub = 16 } = {})
     }),
   };
 }
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Articles collected before names were extracted have no entities. Names known from the other articles
+ * (seen at least `minCount` times) are looked up in their titles, so the map of the whole archive includes them.
+ * Case matters: "Meta" and "Rust" are names, "meta" and "rust" are words.
+ */
+export function nameFromTitles(articles, { minCount = 3 } = {}) {
+  const known = new Map(); // name -> { count, type }
+  for (const a of articles) {
+    for (const e of a.entities || []) {
+      const name = String(e.name);
+      if (name.length < 3 || !/^[A-Z]|[a-z][A-Z]/.test(name)) continue;
+      const k = known.get(name) || { count: 0, type: e.type };
+      k.count++;
+      known.set(name, k);
+    }
+  }
+  const names = [...known].filter(([, k]) => k.count >= minCount).map(([name]) => name).sort((a, b) => b.length - a.length);
+  if (!names.length) return articles;
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.map(escapeRe).join("|")})(?![\\p{L}\\p{N}])`, "gu");
+  return articles.map((a) => {
+    if (a.entities?.length || !a.title) return a;
+    const found = [...new Set(a.title.match(re) || [])];
+    return found.length ? { ...a, entities: found.map((name) => ({ name, type: known.get(name).type })) } : a;
+  });
+}

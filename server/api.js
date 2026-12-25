@@ -10,7 +10,7 @@ import { answerFromContext, describePicks } from "./ai.js";
 import { getPicks, tipOfDay } from "./picks.js";
 import { runDefragProcess, runState } from "./pipeline.js";
 import { budgetSnapshot } from "./budget.js";
-import { buildEventMap } from "./eventmap.js";
+import { buildEventMap, nameFromTitles } from "./eventmap.js";
 import { checkQuestion, isGrounded, createDailyQuota, REFUSAL, SERVICE_ANSWER } from "./askguard.js";
 import { entityPage, indexEntities, rankEntities, relatedEvents } from "./entities.js";
 import { isIndexable, LANGS, hasLang } from "./seo.js";
@@ -93,15 +93,14 @@ async function fetchAll(hours, max = 6000) {
   return out;
 }
 
-const LIGHT_COLS = "id,event_id,impact_score,published_at,entities,source_name,source_kind";
+const LIGHT_COLS = "id,event_id,title,impact_score,published_at,entities,source_name,source_kind";
 
 /**
  * Every article ever collected, in pages, with only the columns that grouping and counting need.
  * The second sort key keeps the pages stable when many articles share a publication time.
  */
 async function fetchArchive(max = 100_000) {
-  const out = [];
-  for (let from = 0; from < max; from += 1000) {
+  const page = async (from) => {
     const { data, error } = await supabase
       .from("defrag_articles")
       .select(LIGHT_COLS)
@@ -109,8 +108,13 @@ async function fetchArchive(max = 100_000) {
       .order("id", { ascending: true })
       .range(from, from + 999);
     if (error) throw new Error(error.message);
-    out.push(...(data || []));
-    if (!data || data.length < 1000) break;
+    return data || [];
+  };
+  const out = [];
+  for (let from = 0; from < max; from += 5000) {
+    const pages = await Promise.all([0, 1, 2, 3, 4].map((i) => page(from + i * 1000)));
+    out.push(...pages.flat());
+    if (pages.at(-1).length < 1000) break;
   }
   return out;
 }
@@ -129,7 +133,7 @@ async function fetchByEvents(ids) {
 
 /** The map of the whole archive: hubs are counted over everything, full texts are read only for the dots shown. */
 async function archiveMap(hubs) {
-  const light = await fetchArchive();
+  const light = nameFromTitles(await fetchArchive());
   const events = groupEvents(light);
   const map = buildEventMap(events, light, { hubs, perHub: 16 });
   const full = new Map(groupEvents(await fetchByEvents(map.events.map((e) => e.id))).map((e) => [e.id, e]));
