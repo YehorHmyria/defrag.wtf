@@ -152,9 +152,10 @@ async function callGroq(params) {
  *   with err.quota = true and blocks the model until Groq says it is free again: no sleeping, no more requests.
  * - Per-minute 429s and 5xx are retried after Retry-After (at most maxWaitSec).
  * - err.badJson = true for Groq's 400 json_validate_failed.
+ * maxDelaySec: give up at once (err.quota) when the per-minute limit would make us wait longer: a visitor is waiting.
  * estTokens: expected tokens of this request, to stay under the per-minute token limit.
  */
-async function chat(params, attempts = 4, maxWaitSec = Infinity, { estTokens = 0 } = {}) {
+async function chat(params, attempts = 4, maxWaitSec = Infinity, { estTokens = 0, maxDelaySec = Infinity } = {}) {
   const model = params.model || config.groqModel;
   const budget = budgetFor(model);
   const quotaError = (err, kind, retryAfterSec) => Object.assign(err, { quota: true, quotaKind: kind, retryAfterSec, model });
@@ -169,6 +170,7 @@ async function chat(params, attempts = 4, maxWaitSec = Infinity, { estTokens = 0
 
     await limiter.wait();
     const delay = budget.minuteDelayMs(estTokens);
+    if (delay > maxDelaySec * 1000) throw quotaError(new Error(`LLM busy: ${model} is free in ${Math.ceil(delay / 1000)}s`), "WAIT", Math.ceil(delay / 1000));
     if (delay > 0) await sleep(Math.min(delay, 65_000));
 
     try {
@@ -350,14 +352,21 @@ export async function answerFromContext(question, context) {
         { role: "user", content: `SOURCES:\n${context}\n\n<question>${question}</question>` },
       ],
       temperature: 0.2,
-      max_completion_tokens: 700,
+      max_completion_tokens: 1500, // includes the reasoning; 700 could cut the answer off
       ...reasoning,
     },
     2,
     10,
-    { estTokens: estimateTokens(context) + 900 }
+    { estTokens: estimateTokens(context) + 900, maxDelaySec: 8 }
   );
-  return completion.choices[0]?.message?.content?.trim() || "";
+  return normalizeCitations(completion.choices[0]?.message?.content?.trim() || "");
+}
+
+/** gpt-oss often cites as 【1】, 【1†L3-L5】 or [1, 2]: turn those into [1], [2]. */
+export function normalizeCitations(text) {
+  return text
+    .replace(/【\s*(\d+)[^】]*】/g, "[$1]")
+    .replace(/\[(\d+(?:\s*,\s*\d+)+)\]/g, (_, list) => list.split(",").map((n) => `[${n.trim()}]`).join(""));
 }
 
 /**

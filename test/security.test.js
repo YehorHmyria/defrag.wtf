@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { createHash } from "node:crypto";
 import {
-  clientIp, clientKey, createRateLimit, inlineScriptHashes, contentSecurityPolicy, isPrivateAddress, assertPublicUrl, publicLookup,
+  clientIp, clientKey, hopShape, createRateLimit, inlineScriptHashes, contentSecurityPolicy, isPrivateAddress, assertPublicUrl, publicLookup,
 } from "../server/security.js";
 import { scrapeArticleContent } from "../server/scrape.js";
 import { config } from "../server/config.js";
@@ -70,4 +70,13 @@ test("scraper does not reach a local server, by address or by name", async () =>
 test("Ask cannot use up a model's daily requests, and does not share the ingestion model", () => {
   assert.ok(config.askDailyTotal <= config.llmDailyRequests * 0.6);
   assert.notEqual(config.askModel, config.groqModel);
+});
+
+test("visitor IP: the same with or without extra internal hops; forged entries are ignored", () => {
+  const via = (xff, cf) => ({ ip: xff.split(", ").pop(), headers: { "x-forwarded-for": xff, ...(cf ? { "cf-connecting-ip": cf } : {}) } });
+  const v = "198.51.100.7";
+  for (const xff of [`${v}, 172.68.1.1`, `${v}, 172.68.1.1, 100.64.0.3`, `${v}, 172.68.1.1, fd12::1`, v]) assert.equal(clientIp(via(xff, v)), v, xff);
+  // straight to Railway with a forged chain and header: the address Railway saw wins
+  assert.equal(clientIp(via("1.2.3.4, 172.68.1.1, 203.0.113.5", "1.2.3.4")), "203.0.113.5");
+  assert.equal(hopShape(via(`${v}, 172.68.1.1, 100.64.0.3`, v)), "public > cloudflare > private | cf");
 });

@@ -4,7 +4,7 @@ import { config } from "../server/config.js";
 import { DailyBudget, budgetFor, resetBudgets, budgetSnapshot } from "../server/budget.js";
 import {
   _test, classifyRateLimit, parseRetryText, parseBatchResponse, extractBatch, extractFeatures,
-  extractionTokenCap, answerFromContext,
+  extractionTokenCap, answerFromContext, normalizeCitations,
 } from "../server/ai.js";
 import { isLowValue, llmAllowance, selectForRun, chunk } from "../server/pipeline.js";
 
@@ -275,4 +275,19 @@ test("pre-filter: product, film and shopping reviews from the press are skipped,
   for (const x of ["Klipsch Flexus Core 300 Review: Great Sound", "Bose Lifestyle Ultra Speaker Review", "Werwulf review: a horror film", "The Best Laptops (2026)", "Holiday gift guide for gamers"]) assert.ok(t(x), x);
   for (const x of ["Anthropic streamlines code review", "How we do security review: a guide", "FTC requires antitrust review", "GitHub reviews its outage"]) assert.ok(!t(x), x);
   assert.ok(!t("Postgres 19 review: what changed", "community"));
+});
+
+test("Ask: citations in the model's own style are normalised", async () => {
+  assert.equal(normalizeCitations("A【1】 b【2†L3-L5】 c [3, 4] d [5]"), "A[1] b[2] c [3][4] d [5]");
+  _test.setClient(fakeClient([reply("Backdoor in anacron【1】.")]));
+  assert.equal(await answerFromContext("q", "[1] ctx"), "Backdoor in anacron[1].");
+});
+
+test("Ask: does not keep a visitor waiting when the model's minute is used up", async () => {
+  const client = fakeClient([reply("x [1]")]);
+  _test.setClient(client);
+  budgetFor(config.askModel).record(7000);
+  await assert.rejects(() => answerFromContext("q", "[1] ctx"), (err) => err.quota === true && err.quotaKind === "WAIT");
+  assert.equal(client.calls.length, 0);
+  assert.equal(budgetFor(config.askModel).blockedForSec(), 0, "the model itself is not blocked");
 });

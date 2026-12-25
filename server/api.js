@@ -2,7 +2,7 @@ import express from "express";
 import crypto from "crypto";
 import { config } from "./config.js";
 import { createCache } from "./cache.js";
-import { clientKey, createRateLimit } from "./security.js";
+import { clientKey, hopShape, createRateLimit } from "./security.js";
 import { supabase } from "./db.js";
 import { SOURCES, trustByName, kindByName } from "./sources.js";
 import { computeCredibility } from "./scoring.js";
@@ -525,12 +525,18 @@ router.get("/api/sources", (req, res) =>
 );
 
 // ---- Ask Defrag (RAG over the article base) ---------------------------------
+const seenShapes = new Set(); // how requests reach us (kinds of hops only), logged once each
 const askRate = createRateLimit({ max: 6, windowMs: 60_000 });
 const askQuota = createDailyQuota({ perClient: config.askDailyPerClient, total: config.askDailyTotal });
 const STOPWORDS = new Set("what which when where who whom whose why how is are was were be been the a an of to in on for and or with by at from about this that these those did does do has have had happened new latest recent tell me show give any anything".split(" "));
 
 router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) => {
   const client = clientKey(req);
+  const shape = hopShape(req);
+  if (!seenShapes.has(shape) && seenShapes.size < 10) {
+    seenShapes.add(shape);
+    console.log(`🌐 Ask request path: ${shape}`);
+  }
   if (!askRate.hit(client)) return res.status(429).json({ error: "Rate limit: 6 questions per minute" });
 
   const question = String(req.body?.question || "").trim().slice(0, 300);
@@ -568,6 +574,7 @@ router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) =
     throw err;
   }
   // an answer without citations is not grounded in the news: do not pass it on
+  if (!isGrounded(answer)) console.warn(`⚠️ Ask: answer without citations dropped (${answer.length} chars)`);
   if (!isGrounded(answer)) return res.json({ answer: REFUSAL, sources: [], refused: true });
   res.json({
     answer,
