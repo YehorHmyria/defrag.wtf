@@ -2,6 +2,7 @@ import express from "express";
 import crypto from "crypto";
 import { config } from "./config.js";
 import { createCache } from "./cache.js";
+import { clientKey, hopShape, createRateLimit } from "./security.js";
 import { supabase } from "./db.js";
 import { SOURCES, trustByName, kindByName } from "./sources.js";
 import { computeCredibility } from "./scoring.js";
@@ -12,6 +13,7 @@ import { budgetSnapshot } from "./budget.js";
 import { buildEventMap } from "./eventmap.js";
 import { checkQuestion, isGrounded, createDailyQuota, REFUSAL, SERVICE_ANSWER } from "./askguard.js";
 import { entityPage, indexEntities, rankEntities, relatedEvents } from "./entities.js";
+import { isIndexable, hasUkrainian } from "./seo.js";
 import { SYMBOLS, PRICE_SOURCES, MARKET_INDEX, getCandles } from "./markets.js";
 import { assetsFor, countBySymbol, marketView, eventMarket } from "./marketstats.js";
 import { buildEdition, resolveEditionDate, currentEditionDate, editionWindow, neighbours, ARCHIVE_DAYS } from "./coffeed.js";
@@ -161,7 +163,7 @@ router.get("/api/articles", guard(async (req, res) => {
   if (req.query.q) query = query.textSearch("fts", String(req.query.q).slice(0, 100), { type: "websearch", config: "english" });
 
   const { data, error } = await query;
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) throw new Error(error.message); // logged; the visitor gets a plain "Internal error"
   res.json(data);
 }));
 
@@ -291,6 +293,13 @@ export async function loadTopEvents(limit = 30) {
     .slice(0, limit);
 }
 
+/** Newest high-impact events of the last 7 days (RSS). */
+export async function loadRecentEvents(limit = 50) {
+  const articles = await cached("win:7", 45_000, () => fetchWindow(7 * 24))();
+  return groupEvents(articles).filter((e) => e.max_impact >= 70)
+    .sort((a, b) => new Date(b.first_seen) - new Date(a.first_seen)).slice(0, limit);
+}
+
 /** Top entities of the last 30 days (directory page text, llms.txt). */
 export async function loadTopEntities(limit = 100) {
   const articles = await entityWindow(30);
@@ -308,7 +317,7 @@ export async function loadEntity(slug, days = 30) {
 export async function sitemapData() {
   const articles = await entityWindow(30);
   return cached("sitemap", 600_000, async () => ({
-    events: groupEvents(articles).map((e) => ({ id: e.id, title: e.title, last_seen: e.last_seen })),
+    events: groupEvents(articles).filter(isIndexable).map((e) => ({ id: e.id, title: e.title, last_seen: e.last_seen, uk: hasUkrainian(e) })),
     entities: rankEntities(articles, { limit: 300 }).map((e) => ({ slug: e.slug, last_seen: e.last_seen })),
   }))();
 }
@@ -507,7 +516,8 @@ router.get("/api/stats", guard(async (req, res) => {
     };
   })();
   // the LLM budget is live (not part of the 60 s cache)
-  res.json({ ...data, llm_budget: { ...budgetSnapshot(), last_quota_stop: runState.lastQuota } });
+  const { requests_remaining, tokens_remaining } = budgetSnapshot().ingestion_model.ingestion;
+  res.json({ ...data, llm_budget: { requests_remaining, tokens_remaining, last_quota_stop: runState.lastQuota } });
 }));
 
 router.get("/api/sources", (req, res) =>
@@ -515,19 +525,19 @@ router.get("/api/sources", (req, res) =>
 );
 
 // ---- Ask Defrag (RAG over the article base) ---------------------------------
-const askHits = new Map();
-const askQuota = createDailyQuota({
-  perClient: Number(process.env.ASK_DAILY_PER_CLIENT) || 40,
-  total: Number(process.env.ASK_DAILY_TOTAL) || 400,
-});
+const seenShapes = new Set(); // how requests reach us (kinds of hops only), logged once each
+const askRate = createRateLimit({ max: 6, windowMs: 60_000 });
+const askQuota = createDailyQuota({ perClient: config.askDailyPerClient, total: config.askDailyTotal });
 const STOPWORDS = new Set("what which when where who whom whose why how is are was were be been the a an of to in on for and or with by at from about this that these those did does do has have had happened new latest recent tell me show give any anything".split(" "));
 
 router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) => {
-  const ip = req.ip;
-  const now = Date.now();
-  const hits = (askHits.get(ip) || []).filter((t) => now - t < 60_000);
-  if (hits.length >= 6) return res.status(429).json({ error: "Rate limit: 6 questions per minute" });
-  askHits.set(ip, [...hits, now]);
+  const client = clientKey(req);
+  const shape = hopShape(req);
+  if (!seenShapes.has(shape) && seenShapes.size < 10) {
+    seenShapes.add(shape);
+    console.log(`🌐 Ask request path: ${shape}`);
+  }
+  if (!askRate.hit(client)) return res.status(429).json({ error: "Rate limit: 6 questions per minute" });
 
   const question = String(req.body?.question || "").trim().slice(0, 300);
   const check = checkQuestion(question);
@@ -545,10 +555,10 @@ router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) =
     .textSearch("fts", words.join(" or "), { type: "websearch", config: "english" })
     .order("published_at", { ascending: false })
     .limit(8);
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) throw new Error(error.message); // logged; the visitor gets a plain "Internal error"
   if (!data?.length) return res.json({ answer: "No matching articles in the Defrag database.", sources: [] });
 
-  const limit = askQuota.take(ip);
+  const limit = askQuota.take(client);
   if (limit) {
     return res.status(429).json({
       error: limit === "client" ? "Daily limit reached for your connection. Try again tomorrow." : "Ask Defrag has reached its daily limit. Try again tomorrow.",
@@ -564,6 +574,7 @@ router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) =
     throw err;
   }
   // an answer without citations is not grounded in the news: do not pass it on
+  if (!isGrounded(answer)) console.warn(`⚠️ Ask: answer without citations dropped (${answer.length} chars)`);
   if (!isGrounded(answer)) return res.json({ answer: REFUSAL, sources: [], refused: true });
   res.json({
     answer,
@@ -586,5 +597,3 @@ function trigger(secret, res) {
 }
 
 router.post("/api/defrag/run", (req, res) => trigger(req.get("x-defrag-secret"), res));
-// legacy (secret in the URL ends up in logs; kept for the existing button)
-router.get("/api/defrag-now", (req, res) => trigger(req.query.secret, res));

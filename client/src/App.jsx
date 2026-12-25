@@ -12,7 +12,7 @@ import SearchModal from './components/SearchModal';
 import Hero from './components/Hero';
 import Splash from './components/Splash';
 import DefragButton from './components/DefragButton';
-import InstallPrompt from './components/InstallPrompt';
+import BottomNav from './components/BottomNav';
 import EventPage from './components/pages/EventPage';
 import CompanyPage from './components/pages/CompanyPage';
 import DirectoryPage from './components/pages/DirectoryPage';
@@ -22,26 +22,31 @@ import CoffeedPage from './components/pages/CoffeedPage';
 import MarketsPage from './components/pages/MarketsPage';
 import PicksPage from './components/pages/PicksPage';
 import Footer from './components/Footer';
-import { useRoute, navigate } from './lib/router';
+import { useRoute, navigate, isUkPath } from './lib/router';
 import { track } from './lib/analytics';
 import { useLocalStorage, useSessionState, useAsync } from './lib/hooks';
 import { getAlerts, getStats } from './lib/api';
 import { normalizeSaved } from './lib/format';
 
-// Bottom-right floating tools (force-defrag button, PWA install toast): switched off, code kept.
+// Bottom-right force-defrag button: switched off, code kept.
 const SHOW_FLOATING_TOOLS = false;
 
 function App() {
   const route = useRoute();
   const onPage = route.name !== 'home';
-  // The splash (scribble -> ring -> ASCII wipe) plays when the home page loads, never on a shared page
-  // link and never with reduced motion.
-  const [splash, setSplash] = useState(() => !onPage && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // The splash (scribble -> ring -> ASCII wipe) and the hero are for the first visit to the home page only;
+  // after that the news comes first. The footer link plays the intro again.
+  const [introSeen, setIntroSeen] = useLocalStorage('defrag_intro_seen', false);
+  const [showHero] = useState(!introSeen);
+  const [splash, setSplash] = useState(() => !onPage && !introSeen && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => { if (!onPage) setIntroSeen(true); }, [onPage, setIntroSeen]);
   const endSplash = useCallback(() => setSplash(false), []);
 
   const [tab, setTab] = useState(() => (window.location.hash.slice(1) || 'feed'));
   const [stack, setStack] = useLocalStorage('defrag_stack', []);
   const [lang, setLang] = useLocalStorage('defrag_lang', 'en');
+  // a Ukrainian address opens in Ukrainian (and stays so on the next pages)
+  useEffect(() => { if (isUkPath(window.location.pathname)) setLang('uk'); }, [setLang]);
   const [savedRaw, setSaved] = useLocalStorage('defrag_saved_items', []);
   const saved = savedRaw.map(normalizeSaved);
 
@@ -55,7 +60,8 @@ function App() {
   // home tabs live in the hash (/#graph); replaceState keeps "back" for leaving pages, not for tab clicks
   useEffect(() => {
     if (onPage) return;
-    const want = tab === 'feed' ? '/' : `/#${tab}`;
+    const home = isUkPath(window.location.pathname) ? '/uk' : '/';
+    const want = tab === 'feed' ? home : `/#${tab}`;
     if (window.location.pathname + window.location.hash !== want) window.history.replaceState(null, '', want);
     track('tab_viewed', { tab });
   }, [tab, onPage]);
@@ -82,6 +88,15 @@ function App() {
   }, [setSaved, saved]);
 
   /** Header links: home tabs switch in place (leaving a page first); "directory" is a page. */
+  const switchLang = (l) => {
+    setLang(l);
+    track('lang_switched', { lang: l });
+    // leaving Ukrainian on a /uk address: drop the prefix, or a reload would switch the language back
+    if (l !== 'uk' && isUkPath(window.location.pathname)) {
+      window.history.replaceState(null, '', (window.location.pathname.replace(/^\/uk/, '') || '/') + window.location.hash);
+    }
+  };
+
   const goTab = (id) => {
     if (id === 'directory' || id === 'coffeed' || id === 'markets' || id === 'picks') return navigate(`/${id}`);
     setTab(id);
@@ -99,15 +114,15 @@ function App() {
     : route.name === 'picks' ? 'picks' : null;
 
   return (
-    <div className="min-h-screen font-mono selection:bg-accent selection:text-black">
+    <div className="min-h-screen pb-[calc(3.5rem+env(safe-area-inset-bottom))] font-mono lg:pb-0 selection:bg-accent selection:text-black">
       {splash && <Splash onDone={endSplash} />}
       <Header
-          tab={activeTab} setTab={goTab} lang={lang} setLang={(l) => { setLang(l); track('lang_switched', { lang: l }); }}
+          tab={activeTab} setTab={goTab} lang={lang} setLang={switchLang}
           onOpenSearch={() => setSearchOpen(true)} onOpenStack={() => setStackOpen(true)}
           stackCount={stack.length} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0}
       />
 
-      {!onPage && tab === 'feed' && (
+      {!onPage && tab === 'feed' && showHero && (
         <Hero
           stats={statsQ.data}
           onEnter={() => document.getElementById('feed-start')?.scrollIntoView({ behavior: 'smooth' })}
@@ -115,7 +130,7 @@ function App() {
       )}
 
       <div className="container mx-auto px-4 max-w-6xl">
-        <main className="mt-8" id="feed-start">
+        <main className="mt-5 lg:mt-8" id="feed-start">
           {route.name === 'event' && <EventPage key={route.id} id={route.id} lang={lang} saved={saved} onSave={toggleSave} />}
           {route.name === 'company' && (
             <CompanyPage key={route.slug} slug={route.slug} lang={lang} saved={saved} onSave={toggleSave} onShowInFeed={openEntity} />
@@ -151,15 +166,13 @@ function App() {
           )}
         </main>
       </div>
-      <Footer />
+      <Footer onReplayIntro={() => { window.scrollTo(0, 0); setSplash(true); }} />
+      <BottomNav tab={activeTab} setTab={goTab} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} />
 
       <SearchModal isOpen={isSearchOpen} onClose={() => setSearchOpen(false)} />
       <StackDrawer isOpen={isStackOpen} onClose={() => setStackOpen(false)} stack={stack} setStack={setStack} />
       {SHOW_FLOATING_TOOLS && (
-        <>
-          <DefragButton onDefragComplete={() => window.location.reload()} />
-          <InstallPrompt />
-        </>
+        <DefragButton onDefragComplete={() => window.location.reload()} />
       )}
     </div>
   );

@@ -12,7 +12,10 @@ export const runState = { running: false, lastRun: null, lastReport: null, lastQ
 
 /** Titles that are not news for developers: not worth one of ~130 daily LLM slots. */
 const LOW_VALUE_TITLE = /^\s*(podcast|webinar|sponsored|advertorial|giveaway)\b|\b(best|top)\b.{0,40}\bdeals?\b|\bhow to watch\b|\bwho is hiring\b|\bweekly (links|roundup)\b|\bpromo codes?\b/i;
-export const isLowValue = (item) => !item.advisory && LOW_VALUE_TITLE.test(item.title || "");
+/** Reviews of gadgets, films and games, and shopping guides from the general press ("AirPods review: ...", "The best mice (2026)"). */
+const PRESS_REVIEW = /(?<!\b(?:code|peer|security|expert|antitrust|design)\s)\breview(?:\s*[:(]|$)|\b(?:gift|buying) guide\b|^(?:the )?\d*\s*best\b.*\(20\d\d\)/i;
+export const isLowValue = (item) =>
+  !item.advisory && (LOW_VALUE_TITLE.test(item.title || "") || (item.source?.kind === "press" && PRESS_REVIEW.test((item.title || "").trim())));
 
 /**
  * How many articles this run may send to the LLM: what is left of the daily budget (without the reserve for

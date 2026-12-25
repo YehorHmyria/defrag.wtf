@@ -270,6 +270,7 @@ input, textarea { cursor: text; }
     border-radius: 9px; letter-spacing: 0.3px;
   }
   button.chip:hover, a.chip:hover { background: #232323; color: #fdfcfa; }
+  @media (pointer: coarse), (max-width: 1023px) { button.chip, a.chip { min-height: 36px; } }
   .chip-on { background: #232323; color: #fdfcfa; }
   .chip-on .chip-x, .chip-on svg { opacity: .8; }
   [data-theme="ink"] .chip-on, [data-theme="ink"] button.chip:hover, [data-theme="ink"] a.chip:hover { background: rgb(var(--color-accent-rgb)); color: #110f0d; }

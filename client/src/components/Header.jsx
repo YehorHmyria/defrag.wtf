@@ -1,21 +1,7 @@
 import { Search, Layers } from 'lucide-react';
 import LogoMark from './LogoMark';
 import ThemeToggle from './ThemeToggle';
-
-const TABS = [
-  { id: 'feed', label: 'Feed' },
-  { id: 'coffeed', label: 'Coffeed', href: '/coffeed' },
-  { id: 'picks', label: 'Picks', href: '/picks' },
-  { id: 'radar', label: 'Radar' },
-  { id: 'graph', label: 'Graph' },
-  { id: 'trends', label: 'Trends' },
-  { id: 'ask', label: 'Ask' },
-  { id: 'saved', label: 'Saved' },
-  { id: 'directory', label: 'Directory', href: '/directory' },
-  { id: 'markets', label: 'Markets', href: '/markets' },
-];
-
-const hrefOf = (t) => t.href || (t.id === 'feed' ? '/' : `/#${t.id}`);
+import { TABS, hrefOf, onTabClick } from './nav';
 
 /** Section links; the active one is underlined along the bottom edge of the bar. */
 const NavLinks = ({ tab, setTab, savedCount, radarCount, className }) => (
@@ -27,11 +13,7 @@ const NavLinks = ({ tab, setTab, savedCount, radarCount, className }) => (
         <a
           key={t.id}
           href={hrefOf(t)}
-          onClick={(e) => {
-            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            e.preventDefault();
-            setTab(t.id);
-          }}
+          onClick={onTabClick(setTab, t.id)}
           aria-current={on ? 'page' : undefined}
           className={`relative flex shrink-0 items-center gap-1.5 px-3 lg:px-1.5 xl:px-2 text-[12px] uppercase tracking-[0.14em] lg:tracking-[0.08em] xl:tracking-[0.12em] transition-colors ${on ? 'text-main' : 'text-muted hover:text-main'}`}
         >
@@ -48,7 +30,7 @@ const NavLinks = ({ tab, setTab, savedCount, radarCount, className }) => (
 
 /**
  * Regular top bar: logo, section links, then search and settings on the right.
- * Below the lg breakpoint the section links move to a second, horizontally scrollable row.
+ * Below the lg breakpoint the section links are in BottomNav.
  */
 const Header = ({ tab, setTab, onOpenSearch, onOpenStack, stackCount, lang, setLang, savedCount, radarCount }) => (
   <header className="sticky top-0 z-40 border-b border-base-border bg-primary/95 backdrop-blur">
@@ -63,7 +45,7 @@ const Header = ({ tab, setTab, onOpenSearch, onOpenStack, stackCount, lang, setL
       <div className="ml-auto flex items-center gap-1.5 text-xs sm:gap-2">
         <button
           onClick={onOpenSearch}
-          className="flex h-8 items-center gap-2 border border-base-border bg-secondary px-2.5 text-muted transition-colors hover:border-accent hover:text-main"
+          className="flex h-10 items-center gap-2 border lg:h-8 border-base-border bg-secondary px-3 text-muted lg:px-2.5 transition-colors hover:border-accent hover:text-main"
           aria-label="Search (Ctrl+K)"
           title="Search (⌘K / Ctrl+K)"
         >
@@ -77,9 +59,6 @@ const Header = ({ tab, setTab, onOpenSearch, onOpenStack, stackCount, lang, setL
         <ThemeToggle />
       </div>
     </div>
-
-    <NavLinks tab={tab} setTab={setTab} savedCount={savedCount} radarCount={radarCount}
-      className="scroll-x flex h-10 items-stretch border-t border-base-border px-2 lg:hidden" />
   </header>
 );
 

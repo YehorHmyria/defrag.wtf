@@ -13,7 +13,7 @@ const Seg = ({ value, onChange, options }) => (
   <div className="flex border border-base-border" role="group">
     {options.map(([v, label]) => (
       <button key={v} onClick={() => onChange(v)} aria-pressed={value === v}
-        className={`px-3 py-1 text-xs tracking-wider transition-colors ${value === v ? 'bg-accent text-primary' : 'text-muted hover:text-main'}`}>
+        className={`px-3 py-2.5 text-xs lg:py-1 tracking-wider transition-colors ${value === v ? 'bg-accent text-primary' : 'text-muted hover:text-main'}`}>
         {label}
       </button>
     ))}
@@ -77,7 +77,7 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
         <Seg value={days} onChange={withTrack('days', setDays)} options={[[1, '24H'], [2, '48H'], [7, '7D']]} />
         <label className="flex items-center gap-2 text-xs text-muted">
           SORT
-          <select value={sort} onChange={(e) => withTrack('sort', setSort)(e.target.value)} className="bg-primary border border-base-border text-main px-2 py-1 text-xs">
+          <select value={sort} onChange={(e) => withTrack('sort', setSort)(e.target.value)} className="bg-primary border border-base-border text-main px-2 py-2.5 text-xs lg:py-1">
             <option value="impact">Impact</option>
             <option value="recent">Newest</option>
             <option value="coverage">Most covered</option>
@@ -86,7 +86,7 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
         </label>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 mb-6">
+      <div className="flex flex-wrap items-center gap-1.5 mb-5 sm:mb-6">
         {TYPES.map((t) => (
           <button key={t} className={`chip ${eventType === t ? 'chip-on' : ''}`} onClick={() => withTrack('event_type', setEventType)(eventType === t ? null : t)}>
             {TYPE_LABELS[t]}
@@ -112,10 +112,10 @@ const FeedView = ({ stack, lang, saved, onSave, entity, setEntity }) => {
       ) : (
         <div className="space-y-4 animate-[fadeIn_0.3s_ease-out]">
           {hero && (
-            <section className="band-dark relative left-1/2 w-screen -translate-x-1/2 overflow-hidden py-14 sm:py-20 !my-10">
+            <section className="band-dark relative left-1/2 w-screen -translate-x-1/2 overflow-hidden !my-5 py-6 sm:!my-10 sm:py-20">
               <AsciiBackdrop />
               <div className="relative mx-auto max-w-6xl px-4">
-                <div className="mb-10 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+                <div className="mb-5 flex flex-col gap-2 sm:mb-10 sm:gap-4 md:flex-row md:items-end md:justify-between">
                   <h2 className="font-heading text-4xl sm:text-5xl text-main">Top signal</h2>
                   <p className="max-w-md text-[15px] leading-snug text-muted">
                     The highest-impact event of the last {days === 1 ? '24 hours' : `${days} days`}, merged from every source that covered it.

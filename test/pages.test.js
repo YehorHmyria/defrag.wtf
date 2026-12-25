@@ -113,3 +113,11 @@ test("client router: picks page", async () => {
   const { parseRoute } = await import("../client/src/lib/router.js");
   assert.deepEqual(parseRoute("/picks"), { name: "picks" });
 });
+
+test("client router: Ukrainian addresses open the same pages", async () => {
+  const { parseRoute, isUkPath } = await import("../client/src/lib/router.js");
+  const id = "e9167e7b-7a5d-4001-963c-2f5c5c09706e";
+  assert.deepEqual(parseRoute(`/uk/event/${id}/x`), { name: "event", id });
+  assert.deepEqual(parseRoute("/uk"), { name: "home" });
+  assert.ok(isUkPath("/uk") && isUkPath(`/uk/event/${id}`) && !isUkPath("/") && !isUkPath("/ukraine"));
+});

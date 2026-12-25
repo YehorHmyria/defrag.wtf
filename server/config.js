@@ -17,6 +17,8 @@ export const config = {
   groqModel: env.GROQ_MODEL || "openai/gpt-oss-20b",
   // Picks descriptions (English + Ukrainian): a stronger model with its own daily limit on Groq.
   picksModel: env.PICKS_MODEL || "openai/gpt-oss-120b",
+  // Ask Defrag runs on its own bucket too, so visitors' questions cannot use up the ingestion's daily limit.
+  askModel: env.ASK_MODEL || env.PICKS_MODEL || "openai/gpt-oss-120b",
   // Ukrainian title/summary doubles the output tokens; can be switched off.
   enableUk: env.ENABLE_UK !== "false",
 
@@ -28,7 +30,7 @@ export const config = {
   llmDailyRequests: Number(env.LLM_DAILY_REQUESTS) || 100,
   llmDailyTokens: Number(env.LLM_DAILY_TOKENS) || 200000,
   llmTpm: Number(env.LLM_TPM) || 8000,
-  // part of the daily bucket kept for the live Ask Defrag endpoint (same model); ingestion stops before it
+  // part of the daily bucket kept for Ask Defrag when it shares the ingestion model (ASK_MODEL = GROQ_MODEL)
   askReserveRequests: Number(env.ASK_RESERVE_REQUESTS ?? 15),
   askReserveTokens: Number(env.ASK_RESERVE_TOKENS ?? 30000),
   // several articles per extraction request: fewer requests and the prompt is paid once per batch
@@ -41,6 +43,14 @@ export const config = {
   windowHours: Number(env.WINDOW_HOURS) || 48,
   clusterWindowHours: 72,
 };
+
+if (config.askModel !== config.groqModel) {
+  config.askReserveRequests = 0;
+  config.askReserveTokens = 0;
+}
+// Questions per day for the whole service: at most 60% of the model's daily requests, whatever ASK_DAILY_TOTAL says.
+config.askDailyTotal = Math.min(Number(env.ASK_DAILY_TOTAL) || Infinity, Math.floor(config.llmDailyRequests * 0.6));
+config.askDailyPerClient = Number(env.ASK_DAILY_PER_CLIENT) || 15;
 
 const missing = [];
 if (!config.supabaseUrl) missing.push("SUPABASE_URL");
