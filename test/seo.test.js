@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { withMeta } from "../server/meta.js";
 import {
   eventPath, eventBody, companyBody, editionBody, homeBody, directoryBody, marketsBody, textBody,
-  jsonLdScript, breadcrumbs, newsArticle, itemList, robotsTxt, llmsTxt,
+  jsonLdScript, breadcrumbs, newsArticle, itemList, robotsTxt, llmsTxt, isIndexable, eventBodyUk, rssFeed, eventFeedItem,
 } from "../server/seo.js";
 
 const SITE = "https://defrag.ink";
@@ -107,4 +107,25 @@ test("seo: robots.txt and llms.txt point at the site", () => {
   assert.ok(txt.includes(`- [Coffeed, 2026-12-16](${SITE}/coffeed/2026-12-16)`));
   assert.ok(!/\n\n\n/.test(txt), "no double blank lines");
   assert.ok(!llmsTxt(SITE).includes("## Top events now"), "empty parts are left out");
+});
+
+test("indexing: two sources or high impact", () => {
+  assert.ok(isIndexable({ article_count: 2, max_impact: 10 }));
+  assert.ok(isIndexable({ article_count: 1, max_impact: 70 }));
+  assert.ok(!isIndexable({ article_count: 1, max_impact: 69 }));
+});
+
+test("Ukrainian page: own text, language and alternates; plural forms", () => {
+  const body = eventBodyUk({ ...event, article_count: 5 }, [event, { ...event, title_uk: null }]);
+  assert.ok(body.includes('lang="uk"') && body.includes("<h1>Meta пропускає ціль</h1>") && body.includes("5 джерел"));
+  assert.equal(body.split("/uk/event/").length - 1, 1, "related events without a translation are left out");
+  const html = withMeta('<html lang="en"><head><title>x</title></head></html>', { title: "T", lang: "uk", alternates: { en: `${SITE}/a`, uk: `${SITE}/uk/a` } });
+  assert.ok(html.includes('<html lang="uk"') && html.includes('<link rel="alternate" hreflang="uk" href="https://defrag.ink/uk/a" />'));
+});
+
+test("RSS: escaped, stable guid, no characters XML forbids", () => {
+  const xml = rssFeed(SITE, { title: "D & D", description: "d", path: "/", self: "/feed.xml", items: [eventFeedItem({ ...event, title: "A \u0001<b> & c" })] });
+  assert.ok(xml.includes("<title>D &amp; D</title>") && xml.includes("<title>A &lt;b&gt; &amp; c</title>"));
+  assert.ok(xml.includes(`<guid isPermaLink="false">event:${event.id}</guid>`) && !xml.includes("\u0001"));
+  assert.ok(xml.includes("<pubDate>Wed, 16 Dec 2026 11:45:00 GMT</pubDate>"));
 });

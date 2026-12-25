@@ -15,12 +15,13 @@ const SSR_STYLE =
  * Head tags for a page, put in place of the template's <title>. `body` (plain HTML of the page text)
  * goes inside #root for crawlers that do not run JavaScript; the app replaces it when it starts.
  */
-export function withMeta(html, { title, description, url, type = "website", image, robots, jsonLd, body }) {
+export function withMeta(html, { title, description, url, type = "website", image, robots, jsonLd, body, lang, alternates = {} }) {
   const tags = [
     `<title>${esc(title)}</title>`,
     description ? `<meta name="description" content="${esc(description)}" />` : "",
     robots ? `<meta name="robots" content="${esc(robots)}" />` : "",
     url ? `<link rel="canonical" href="${esc(url)}" />` : "",
+    ...Object.entries(alternates).map(([l, href]) => `<link rel="alternate" hreflang="${esc(l)}" href="${esc(href)}" />`),
     `<meta property="og:site_name" content="Defrag" />`,
     `<meta property="og:type" content="${esc(type)}" />`,
     `<meta property="og:title" content="${esc(title)}" />`,
@@ -33,7 +34,8 @@ export function withMeta(html, { title, description, url, type = "website", imag
     jsonLd || "",
     body ? SSR_STYLE : "",
   ].filter(Boolean).join("\n    ");
-  const out = html.replace(/<title>[\s\S]*?<\/title>/, () => tags);
+  const page = lang ? html.replace(/<html lang="[^"]*"/, `<html lang="${esc(lang)}"`) : html;
+  const out = page.replace(/<title>[\s\S]*?<\/title>/, () => tags);
   return body ? out.replace(/<div id="root"><\/div>/, () => `<div id="root">${body}</div>`) : out;
 }
 

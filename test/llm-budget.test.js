@@ -269,3 +269,10 @@ test("pre-filter: obvious non-news is skipped, news and advisories are not", () 
   assert.ok(!t("Tokio Releases Topcoat: A Batteries-Included Full-Stack Rust Framework"));
   assert.ok(!t("CVE-2026-1: Podcast Server Flaw", { advisory: {} }));
 });
+
+test("pre-filter: product, film and shopping reviews from the press are skipped, engineering reviews are not", () => {
+  const t = (title, kind = "press") => isLowValue({ title, source: { kind } });
+  for (const x of ["Klipsch Flexus Core 300 Review: Great Sound", "Bose Lifestyle Ultra Speaker Review", "Werwulf review: a horror film", "The Best Laptops (2026)", "Holiday gift guide for gamers"]) assert.ok(t(x), x);
+  for (const x of ["Anthropic streamlines code review", "How we do security review: a guide", "FTC requires antitrust review", "GitHub reviews its outage"]) assert.ok(!t(x), x);
+  assert.ok(!t("Postgres 19 review: what changed", "community"));
+});

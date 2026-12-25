@@ -21,6 +21,16 @@ export const ABOUT =
   "in English and Ukrainian and an impact score that is computed in code from extracted features, so every score can be explained.";
 
 export const eventPath = (e) => `/event/${e.id}/${slugify(e.title)}`;
+/** Same event in Ukrainian; only for events that have a Ukrainian title and summary. */
+export const eventPathUk = (e) => `/uk${eventPath(e)}`;
+export const hasUkrainian = (e) => Boolean(e.title_uk && e.summary_uk);
+
+/**
+ * Worth a place in search results: covered by at least two sources, or high impact. A short summary of a
+ * minor story from one source adds nothing to the original, and thousands of those hurt the whole site.
+ */
+export const isIndexable = (e) => e.article_count >= 2 || e.max_impact >= 70;
+
 const companyPath = (name) => `/company/${encodeURIComponent(slugify(name))}`;
 const facts = (summary) => String(summary || "").split("\n").map((l) => l.replace(/^[•\-*]\s*/, "").trim()).filter(Boolean);
 const when = (iso) => {
@@ -33,10 +43,46 @@ const list = (items) => (items.length ? `<ul>${items.map((x) => `<li>${x}</li>`)
 const link = (href, text) => `<a href="${esc(href)}">${esc(text)}</a>`;
 
 /** Page frame: site navigation, then the page's own content. */
-function frame(inner) {
+function frame(inner, lang = "en") {
+  if (lang === "uk") return frameUk(inner);
   const nav = SECTIONS.map(([href, name]) => link(href, name)).join(" · ");
   return `<div class="ssr"><nav aria-label="Sections"><strong>${link("/", "Defrag")}</strong> · ${nav}</nav><main>${inner}</main>` +
     `<footer><p>${esc(ABOUT)}</p><p>${link("/privacy", "Privacy")}</p></footer></div>`;
+}
+
+const ABOUT_UK =
+  "Defrag збирає новини технологій з 12 джерел, об'єднує статті про одну подію та рахує оцінку впливу за відкритою формулою.";
+function frameUk(inner) {
+  return `<div class="ssr" lang="uk"><nav aria-label="Розділи"><strong>${link("/uk", "Defrag")}</strong> · ${link("/uk", "Головне")} · ${link("/", "English")}</nav><main>${inner}</main>` +
+    `<footer><p>${esc(ABOUT_UK)}</p></footer></div>`;
+}
+
+const sourcesUk = (n) => {
+  const one = n % 10 === 1 && n % 100 !== 11, few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+  return `${n} ${one ? "джерело" : few ? "джерела" : "джерел"}`;
+};
+
+/** Ukrainian event page. */
+export function eventBodyUk(e, related = []) {
+  const sources = (e.articles || []).filter((a) => a.url)
+    .map((a) => `<a href="${esc(a.url)}" rel="nofollow noopener">${esc(a.title || a.url)}</a> (${esc(a.source_name || "")})`);
+  const more = related.filter((r) => hasUkrainian(r));
+  return frame(
+    `<article><h1>${esc(e.title_uk)}</h1><p>Вплив ${e.max_impact}/100 · ${sourcesUk(e.article_count)} · ${when(e.first_seen)}</p>` +
+    list(facts(e.summary_uk).map(esc)) +
+    (sources.length ? `<h2>Джерела</h2>${list(sources)}` : "") +
+    `<p>${link(eventPath(e), "Read in English")}</p>` +
+    (more.length ? `<h2>Схожі події</h2>${list(more.map((r) => link(eventPathUk(r), r.title_uk)))}` : "") + `</article>`,
+    "uk",
+  );
+}
+
+export function homeBodyUk(events) {
+  return frame(
+    `<h1>Новини технологій українською</h1><p>${esc(ABOUT_UK)}</p><h2>Головні події</h2>` +
+    list(events.map((e) => `${link(eventPathUk(e), e.title_uk)} <small>(вплив ${e.max_impact}/100, ${sourcesUk(e.article_count)})</small><br>${esc(describe(e.summary_uk, 300))}`)),
+    "uk",
+  );
 }
 
 /** One event in a list: title link, type, impact and sources. */
@@ -169,6 +215,34 @@ export function jsonLdScript(site, nodes) {
   return `<script type="application/ld+json">${json.replace(/</g, "\\u003c")}</script>`;
 }
 
+// ---- RSS ------------------------------------------------------------------------------------
+
+// characters XML 1.0 does not allow, even escaped
+const xml = (s) => esc(String(s ?? "").replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, ""));
+
+/** items: [{ title, path, date, html, categories }]. The link is the guid: slugs may change, so pass a stable `guid`. */
+export function rssFeed(site, { title, description, path, self, lang = "en", items }) {
+  const entry = (i) =>
+    `<item><title>${xml(i.title)}</title><link>${xml(site + i.path)}</link><guid isPermaLink="false">${xml(i.guid || i.path)}</guid>` +
+    `<pubDate>${new Date(i.date).toUTCString()}</pubDate><description>${xml(i.html)}</description>` +
+    `${(i.categories || []).map((c) => `<category>${xml(c)}</category>`).join("")}</item>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>` +
+    `<title>${xml(title)}</title><link>${xml(site + path)}</link><description>${xml(description)}</description><language>${lang}</language>` +
+    `<atom:link href="${xml(site + self)}" rel="self" type="application/rss+xml"/>${items.map(entry).join("\n")}</channel></rss>\n`;
+}
+
+export function eventFeedItem(e, lang = "en") {
+  const uk = lang === "uk";
+  return {
+    title: uk ? e.title_uk : e.title,
+    path: uk ? eventPathUk(e) : eventPath(e),
+    guid: `${uk ? "uk:" : ""}event:${e.id}`,
+    date: e.first_seen,
+    html: list(facts(uk ? e.summary_uk : e.summary).map(esc)) + `<p>Impact ${e.max_impact}/100 · ${esc([...new Set((e.articles || []).map((a) => a.source_name))].join(", "))}</p>`,
+    categories: [e.event_type, ...(e.entities || []).slice(0, 5)].filter(Boolean),
+  };
+}
+
 // ---- robots.txt and llms.txt --------------------------------------------------------------
 
 export const robotsTxt = (site) => `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${site}/sitemap.xml\n`;
@@ -193,6 +267,8 @@ export function llmsTxt(site, { sources = [], editions = [], entities = [], even
     `- [Markets](${site}/markets): crypto and tech stock prices next to the news, with the move compared to the usual one and to the Nasdaq-100`,
     `- [Picks](${site}/picks): new developer tools, tips and updates`,
     `- [Privacy](${site}/privacy): what is collected (cookie-free analytics) and how to switch it off`,
+    "",
+    `- [RSS](${site}/feed.xml): new high-impact events; Coffeed: ${site}/coffeed.xml; Ukrainian: ${site}/uk/feed.xml`,
     "",
     "Each event has its own page at /event/<id>/<slug> with the summary, the score, links to the original articles and related events. " +
       "Each company or technology has a page at /company/<slug>.",

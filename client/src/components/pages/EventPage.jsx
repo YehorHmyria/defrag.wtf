@@ -21,7 +21,7 @@ const EventPage = ({ id, lang, saved, onSave }) => {
   const { data, loading, error } = useAsync(() => getEvent(id), [id]);
   const ev = data?.event;
   const title = ev ? (lang === 'uk' && ev.title_uk ? ev.title_uk : ev.title) : null;
-  usePageTitle(ev ? `${ev.title} | Defrag` : null);
+  usePageTitle(ev ? `${title} | Defrag` : null);
   useEffect(() => {
     if (ev) track('event_opened', { event_id: ev.id, impact: ev.max_impact, type: ev.event_type, sources: ev.article_count });
   }, [ev]);

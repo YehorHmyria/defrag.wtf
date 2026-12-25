@@ -21,7 +21,7 @@ import CoffeedPage from './components/pages/CoffeedPage';
 import MarketsPage from './components/pages/MarketsPage';
 import PicksPage from './components/pages/PicksPage';
 import Footer from './components/Footer';
-import { useRoute, navigate } from './lib/router';
+import { useRoute, navigate, isUkPath } from './lib/router';
 import { track } from './lib/analytics';
 import { useLocalStorage, useSessionState, useAsync } from './lib/hooks';
 import { getAlerts, getStats } from './lib/api';
@@ -44,6 +44,8 @@ function App() {
   const [tab, setTab] = useState(() => (window.location.hash.slice(1) || 'feed'));
   const [stack, setStack] = useLocalStorage('defrag_stack', []);
   const [lang, setLang] = useLocalStorage('defrag_lang', 'en');
+  // a Ukrainian address opens in Ukrainian (and stays so on the next pages)
+  useEffect(() => { if (isUkPath(window.location.pathname)) setLang('uk'); }, [setLang]);
   const [savedRaw, setSaved] = useLocalStorage('defrag_saved_items', []);
   const saved = savedRaw.map(normalizeSaved);
 
@@ -57,7 +59,8 @@ function App() {
   // home tabs live in the hash (/#graph); replaceState keeps "back" for leaving pages, not for tab clicks
   useEffect(() => {
     if (onPage) return;
-    const want = tab === 'feed' ? '/' : `/#${tab}`;
+    const home = isUkPath(window.location.pathname) ? '/uk' : '/';
+    const want = tab === 'feed' ? home : `/#${tab}`;
     if (window.location.pathname + window.location.hash !== want) window.history.replaceState(null, '', want);
     track('tab_viewed', { tab });
   }, [tab, onPage]);
@@ -84,6 +87,15 @@ function App() {
   }, [setSaved, saved]);
 
   /** Header links: home tabs switch in place (leaving a page first); "directory" is a page. */
+  const switchLang = (l) => {
+    setLang(l);
+    track('lang_switched', { lang: l });
+    // leaving Ukrainian on a /uk address: drop the prefix, or a reload would switch the language back
+    if (l !== 'uk' && isUkPath(window.location.pathname)) {
+      window.history.replaceState(null, '', (window.location.pathname.replace(/^\/uk/, '') || '/') + window.location.hash);
+    }
+  };
+
   const goTab = (id) => {
     if (id === 'directory' || id === 'coffeed' || id === 'markets' || id === 'picks') return navigate(`/${id}`);
     setTab(id);
@@ -104,7 +116,7 @@ function App() {
     <div className="min-h-screen pb-[calc(3.5rem+env(safe-area-inset-bottom))] font-mono lg:pb-0 selection:bg-accent selection:text-black">
       {splash && <Splash onDone={endSplash} />}
       <Header
-          tab={activeTab} setTab={goTab} lang={lang} setLang={(l) => { setLang(l); track('lang_switched', { lang: l }); }}
+          tab={activeTab} setTab={goTab} lang={lang} setLang={switchLang}
           onOpenSearch={() => setSearchOpen(true)} onOpenStack={() => setStackOpen(true)}
           stackCount={stack.length} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0}
       />

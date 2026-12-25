@@ -13,6 +13,7 @@ import { budgetSnapshot } from "./budget.js";
 import { buildEventMap } from "./eventmap.js";
 import { checkQuestion, isGrounded, createDailyQuota, REFUSAL, SERVICE_ANSWER } from "./askguard.js";
 import { entityPage, indexEntities, rankEntities, relatedEvents } from "./entities.js";
+import { isIndexable, hasUkrainian } from "./seo.js";
 import { SYMBOLS, PRICE_SOURCES, MARKET_INDEX, getCandles } from "./markets.js";
 import { assetsFor, countBySymbol, marketView, eventMarket } from "./marketstats.js";
 import { buildEdition, resolveEditionDate, currentEditionDate, editionWindow, neighbours, ARCHIVE_DAYS } from "./coffeed.js";
@@ -292,6 +293,13 @@ export async function loadTopEvents(limit = 30) {
     .slice(0, limit);
 }
 
+/** Newest high-impact events of the last 7 days (RSS). */
+export async function loadRecentEvents(limit = 50) {
+  const articles = await cached("win:7", 45_000, () => fetchWindow(7 * 24))();
+  return groupEvents(articles).filter((e) => e.max_impact >= 70)
+    .sort((a, b) => new Date(b.first_seen) - new Date(a.first_seen)).slice(0, limit);
+}
+
 /** Top entities of the last 30 days (directory page text, llms.txt). */
 export async function loadTopEntities(limit = 100) {
   const articles = await entityWindow(30);
@@ -309,7 +317,7 @@ export async function loadEntity(slug, days = 30) {
 export async function sitemapData() {
   const articles = await entityWindow(30);
   return cached("sitemap", 600_000, async () => ({
-    events: groupEvents(articles).map((e) => ({ id: e.id, title: e.title, last_seen: e.last_seen })),
+    events: groupEvents(articles).filter(isIndexable).map((e) => ({ id: e.id, title: e.title, last_seen: e.last_seen, uk: hasUkrainian(e) })),
     entities: rankEntities(articles, { limit: 300 }).map((e) => ({ slug: e.slug, last_seen: e.last_seen })),
   }))();
 }

@@ -5,15 +5,15 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { config } from "./server/config.js";
-import { router, loadEvent, loadEntity, loadEntitySlugs, loadRelated, loadTopEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, editionDates } from "./server/api.js";
+import { router, loadEvent, loadEntity, loadEntitySlugs, loadRelated, loadTopEvents, loadRecentEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, editionDates } from "./server/api.js";
 import { runDefragProcess } from "./server/pipeline.js";
 import { withMeta, describe } from "./server/meta.js";
 import { slugify } from "./server/slug.js";
 import { SOURCES } from "./server/sources.js";
 import { SYMBOLS } from "./server/markets.js";
 import {
-  eventPath, eventBody, companyBody, editionBody, homeBody, directoryBody, picksBody, marketsBody, textBody,
-  jsonLdScript, breadcrumbs, newsArticle, itemList, robotsTxt, llmsTxt,
+  eventPath, eventPathUk, eventBody, eventBodyUk, homeBodyUk, hasUkrainian, isIndexable, rssFeed, eventFeedItem, companyBody, editionBody, homeBody, directoryBody, picksBody, marketsBody, textBody,
+  esc, jsonLdScript, breadcrumbs, newsArticle, itemList, robotsTxt, llmsTxt,
 } from "./server/seo.js";
 import { ingestProxy } from "./server/ingest.js";
 import { contentSecurityPolicy, inlineScriptHashes, securityHeaders } from "./server/security.js";
@@ -30,16 +30,20 @@ if (!config.isConfigured) {
 const INDEX = path.join(__dirname, "client/dist/index.html");
 const builtIndex = fs.existsSync(INDEX) ? fs.readFileSync(INDEX, "utf8") : "";
 
+const SITE = (process.env.SITE_URL || "https://defrag.ink").replace(/\/$/, "");
+
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1); // req.ip = the address that reached Railway; the visitor's own: security.js clientIp()
 app.use(securityHeaders(contentSecurityPolicy(inlineScriptHashes(builtIndex))));
+// one address for the site: www and the old domain move to SITE_URL (once they point to this service)
+const MOVED_HOSTS = new Set(["www.defrag.ink", "defrag.wtf", "www.defrag.wtf"]);
+app.use((req, res, next) => (MOVED_HOSTS.has(req.hostname) && req.path !== "/health" ? res.redirect(301, SITE + req.originalUrl) : next()));
 app.use(ingestProxy()); // before cors/json: PostHog analytics, passed through untouched
 app.use("/api", cors()); // the news API is public and read-only
 app.use(router);
 
 // ---- page URLs: the app renders them; the server fills in the head tags and the page text -------
-const SITE = (process.env.SITE_URL || "https://defrag.ink").replace(/\/$/, "");
 const OG_IMAGE = `${SITE}/og.png`;
 app.get("/robots.txt", (req, res) => res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(robotsTxt(SITE)));
 app.get("/index.html", (req, res) => res.redirect(301, "/"));
@@ -121,6 +125,8 @@ app.get(["/event/:id", "/event/:id/:slug"], page(async (req) => {
     title: `${ev.title} | Defrag`,
     description,
     url,
+    ...(isIndexable(ev) ? {} : { robots: "noindex, follow" }),
+    alternates: alternates(ev),
     type: "article",
     jsonLd: jsonLdScript(SITE, [
       newsArticle(SITE, {
@@ -132,6 +138,88 @@ app.get(["/event/:id", "/event/:id/:slug"], page(async (req) => {
     body: eventBody(ev, related, pages),
   };
 }));
+
+// ---- Ukrainian pages: the same events, for readers and search in Ukrainian -------------------------
+function alternates(ev) {
+  if (!hasUkrainian(ev) || !isIndexable(ev)) return {};
+  const en = `${SITE}${eventPath(ev)}`;
+  return { en, uk: `${SITE}${eventPathUk(ev)}`, "x-default": en };
+}
+
+app.get("/uk", page(async () => {
+  const events = (await soft(loadTopEvents(60), 4000, [])).filter(hasUkrainian).slice(0, 30);
+  return {
+    title: "Новини технологій українською: головні події дня | Defrag",
+    description: "Головні новини технологій українською: релізи, вразливості, збої та дослідження з 12 джерел, об'єднані в події з оцінкою впливу.",
+    url: `${SITE}/uk`,
+    lang: "uk",
+    alternates: { en: `${SITE}/`, uk: `${SITE}/uk`, "x-default": `${SITE}/` },
+    jsonLd: jsonLdScript(SITE, [itemList(SITE, events.map((e) => [e.title_uk, eventPathUk(e)]))]),
+    body: homeBodyUk(events),
+  };
+}));
+
+app.get(["/uk/event/:id", "/uk/event/:id/:slug"], page(async (req) => {
+  const ev = await loadEvent(req.params.id);
+  if (!ev) return null;
+  if (!hasUkrainian(ev)) return { redirect: eventPath(ev) };
+  const path_ = eventPathUk(ev);
+  if (req.params.id !== ev.id || (req.params.slug ?? "") !== decodeSafe(slugify(ev.title))) return { redirect: path_ };
+  const related = await soft(loadRelated(ev), 3000, []);
+  const description = describe(ev.summary_uk);
+  const url = `${SITE}${path_}`;
+  return {
+    title: `${ev.title_uk} | Defrag`,
+    description,
+    url,
+    lang: "uk",
+    type: "article",
+    ...(isIndexable(ev) ? {} : { robots: "noindex, follow" }),
+    alternates: alternates(ev),
+    jsonLd: jsonLdScript(SITE, [{
+      ...newsArticle(SITE, {
+        url, headline: ev.title_uk, description, published: ev.first_seen, modified: ev.last_seen, section: ev.event_type,
+        about: ev.entities || [], sources: (ev.articles || []).map((a) => a.url).filter(Boolean),
+      }),
+      inLanguage: "uk",
+    }]),
+    body: eventBodyUk(ev, related),
+  };
+}));
+
+// ---- RSS ---------------------------------------------------------------------------------------
+const feed = (build) => async (req, res) => {
+  if (!config.isConfigured) return res.status(503).type("text/plain").send("Service not configured");
+  try {
+    const xml = await build();
+    res.type("application/rss+xml").set("Cache-Control", "public, max-age=900").send(xml);
+  } catch (err) {
+    console.error(`❌ ${req.path}:`, err.message);
+    res.status(500).type("text/plain").send("Feed unavailable");
+  }
+};
+
+app.get("/feed.xml", feed(async () => rssFeed(SITE, {
+  title: "Defrag: tech news, untangled", description: "High-impact tech news events, merged from 12 sources.",
+  path: "/", self: "/feed.xml", items: (await loadRecentEvents()).map((e) => eventFeedItem(e)),
+})));
+app.get("/uk/feed.xml", feed(async () => rssFeed(SITE, {
+  title: "Defrag: новини технологій українською", description: "Важливі події технологій з 12 джерел, українською.",
+  path: "/uk", self: "/uk/feed.xml", lang: "uk", items: (await loadRecentEvents()).filter(hasUkrainian).map((e) => eventFeedItem(e, "uk")),
+})));
+app.get("/coffeed.xml", feed(async () => {
+  const editions = (await Promise.all(editionDates().slice(0, 10).map((d) => soft(loadEdition(d), 8000, null)))).filter(Boolean);
+  return rssFeed(SITE, {
+    title: "Coffeed by Defrag: the morning tech briefing", description: "One short tech briefing every morning.",
+    path: "/coffeed", self: "/coffeed.xml",
+    items: editions.map((ed) => ({
+      title: `Coffeed No. ${ed.issue}, ${longDate(ed.date)}`, path: `/coffeed/${ed.date}`, guid: `coffeed:${ed.date}`, date: ed.to,
+      html: [ed.lead, ...(ed.top || [])].filter(Boolean)
+        .map((e) => `<h3><a href="${SITE}${eventPath(e)}">${esc(e.title)}</a></h3><p>${esc(describe(e.summary, 300))}</p>`).join(""),
+    })),
+  });
+}));
+app.get(["/rss", "/rss.xml", "/feed"], (req, res) => res.redirect(301, "/feed.xml"));
 
 app.get("/company/:slug", page(async (req) => {
   const p = await loadEntity(req.params.slug);
@@ -240,6 +328,7 @@ app.get("/sitemap.xml", async (req, res) => {
     const urls = [
       url(`${SITE}/`, null, "hourly"),
       url(`${SITE}/directory`, null, "daily"),
+      url(`${SITE}/uk`, null, "hourly"),
       url(`${SITE}/privacy`, null, "yearly"),
       url(`${SITE}/coffeed`, null, "daily"),
       url(`${SITE}/markets`, null, "hourly"),
@@ -247,6 +336,7 @@ app.get("/sitemap.xml", async (req, res) => {
       ...editionDates().map((d) => url(`${SITE}/coffeed/${d}`, `${d}T04:00:00Z`, "yearly")),
       ...entities.map((e) => url(`${SITE}/company/${encodeURIComponent(e.slug)}`, e.last_seen, "daily")),
       ...events.map((e) => url(`${SITE}/event/${e.id}/${slugify(e.title)}`, e.last_seen, "weekly")),
+      ...events.filter((e) => e.uk).map((e) => url(`${SITE}${eventPathUk(e)}`, e.last_seen, "weekly")),
     ];
     res.type("application/xml").set("Cache-Control", "public, max-age=600")
       .send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`);

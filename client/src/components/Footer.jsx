@@ -9,6 +9,7 @@ const Footer = ({ onReplayIntro }) => (
         <Link to="/picks" className="hover:text-main">Picks</Link>
         <Link to="/markets" className="hover:text-main">Markets</Link>
         <Link to="/privacy" className="hover:text-main">Privacy</Link>
+        <a href="/feed.xml" className="hover:text-main">RSS</a>
         <a href="https://github.com/YehorHmyria/defrag.wtf" target="_blank" rel="noopener noreferrer" className="hover:text-main">GitHub</a>
         <button onClick={onReplayIntro} className="uppercase hover:text-main" style={{ letterSpacing: 'inherit' }}>Intro</button>
       </nav>
