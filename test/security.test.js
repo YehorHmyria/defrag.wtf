@@ -8,7 +8,8 @@ import {
   clientIp, clientKey, hopShape, createRateLimit, inlineScriptHashes, contentSecurityPolicy, isPrivateAddress, assertPublicUrl, publicLookup,
 } from "../server/security.js";
 import { scrapeArticleContent } from "../server/scrape.js";
-import { config } from "../server/config.js";
+import { config, isStaging } from "../server/config.js";
+import { robotsTxt } from "../server/seo.js";
 
 const req = (ip, cf) => ({ ip, headers: cf ? { "cf-connecting-ip": cf } : {} });
 
@@ -91,4 +92,13 @@ test("visitor IP: Railway's two-address X-Forwarded-For, through Cloudflare and 
     server.close();
   }
   assert.equal(hopShape({ headers: { "x-forwarded-for": "172.68.1.1, 152.233.0.1", "cf-connecting-ip": "198.51.100.7" } }), "cloudflare > public | cf");
+});
+
+test("staging: every environment but production is a test copy, local runs are not", () => {
+  assert.equal(isStaging({ RAILWAY_ENVIRONMENT_NAME: "production" }), false);
+  assert.equal(isStaging({ RAILWAY_ENVIRONMENT_NAME: "staging" }), true);
+  assert.equal(isStaging({ RAILWAY_ENVIRONMENT_NAME: "pr-7" }), true);
+  assert.equal(isStaging({ APP_ENV: "staging" }), true);
+  assert.equal(isStaging({}), false);
+  assert.equal(robotsTxt("https://x", { closed: true }), "User-agent: *\nDisallow: /\n");
 });

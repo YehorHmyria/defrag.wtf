@@ -30,7 +30,7 @@ if (!config.isConfigured) {
 const INDEX = path.join(__dirname, "client/dist/index.html");
 const builtIndex = fs.existsSync(INDEX) ? fs.readFileSync(INDEX, "utf8") : "";
 
-const SITE = (process.env.SITE_URL || "https://defrag.ink").replace(/\/$/, "");
+const SITE = (process.env.SITE_URL || (config.staging && process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "https://defrag.ink")).replace(/\/$/, "");
 
 const app = express();
 app.disable("x-powered-by");
@@ -41,13 +41,17 @@ app.use(securityHeaders(contentSecurityPolicy(inlineScriptHashes(builtIndex))));
 // one address for the site: www and the old domain move to SITE_URL (once they point to this service)
 const MOVED_HOSTS = new Set(["www.defrag.ink", "defrag.wtf", "www.defrag.wtf"]);
 app.use((req, res, next) => (MOVED_HOSTS.has(req.hostname) && req.path !== "/health" ? res.redirect(301, SITE + req.originalUrl) : next()));
+if (config.staging) {
+  app.use((req, res, next) => { res.set("X-Robots-Tag", "noindex, nofollow"); next(); });
+  app.use("/ingest", (req, res) => res.status(204).end()); // no test visits in PostHog
+}
 app.use(ingestProxy()); // before cors/json: PostHog analytics, passed through untouched
 app.use("/api", cors()); // the news API is public and read-only
 app.use(router);
 
 // ---- page URLs: the app renders them; the server fills in the head tags and the page text -------
 const OG_IMAGE = `${SITE}/og.png`;
-app.get("/robots.txt", (req, res) => res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(robotsTxt(SITE)));
+app.get("/robots.txt", (req, res) => res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(robotsTxt(SITE, { closed: config.staging })));
 app.get("/index.html", (req, res) => res.redirect(301, "/"));
 app.use(express.static(path.join(__dirname, "client/dist"), {
   index: false,
@@ -58,12 +62,14 @@ app.use(express.static(path.join(__dirname, "client/dist"), {
   },
 }));
 
+const STAGING_BADGE = '<div style="position:fixed;left:8px;top:64px;z-index:60;padding:2px 8px;background:#b91c1c;color:#fff;font:600 11px/1.6 monospace;pointer-events:none">STAGING</div>';
 let template = null;
 function sendIndex(res, meta, status = 200) {
   res.status(status);
   try {
     template ??= fs.readFileSync(INDEX, "utf8");
-    res.type("html").send(meta ? withMeta(template, meta) : template);
+    const html = meta ? withMeta(template, meta) : template;
+    res.type("html").send(config.staging ? html.replace("</body>", `${STAGING_BADGE}</body>`) : html);
   } catch {
     res.sendFile(INDEX);
   }
@@ -350,7 +356,7 @@ app.get("/sitemap.xml", async (req, res) => {
 
 app.get("*", (req, res) => sendIndex(res, notFound(), 404));
 
-if (config.isConfigured) {
+if (config.isConfigured && !config.staging) {
   cron.schedule(config.ingestCron, () => {
     console.log("⏰ Cron: starting scheduled ingestion");
     runDefragProcess().catch((err) => console.error("❌ Scheduled ingestion error:", err));
@@ -359,7 +365,7 @@ if (config.isConfigured) {
 
 const server = app.listen(config.port, () => {
   console.log(`\n🚀 Defrag.WTF backend on :${config.port}`);
-  console.log(`⏰ Ingestion schedule: ${config.ingestCron} (UTC)`);
+  console.log(config.staging ? "🧪 Staging: no ingestion, no analytics, closed to search engines" : `⏰ Ingestion schedule: ${config.ingestCron} (UTC)`);
   console.log(`🔧 Manual: POST /api/defrag/run  (header x-defrag-secret)\n`);
 });
 
