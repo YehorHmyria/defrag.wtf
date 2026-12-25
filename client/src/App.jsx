@@ -35,14 +35,16 @@ import { setLanguage, tr } from './lib/i18n';
 // Bottom-right force-defrag button: switched off, code kept.
 const SHOW_FLOATING_TOOLS = false;
 
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 function App() {
   const route = useRoute();
   const onPage = route.name !== 'home';
-  // The splash (scribble -> ring -> ASCII wipe) and the hero are for the first visit to the home page only;
-  // after that the news comes first. The footer link plays the intro again.
+  // The splash (scribble -> ring -> ASCII wipe) and the hero open the first visit to the home page;
+  // after that the news comes first. The logo brings both back, the footer link plays only the splash.
   const [introSeen, setIntroSeen] = useLocalStorage('defrag_intro_seen', false);
-  const [showHero] = useState(!introSeen);
-  const [splash, setSplash] = useState(() => !onPage && !introSeen && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [showHero, setShowHero] = useState(!introSeen);
+  const [splash, setSplash] = useState(() => !onPage && !introSeen && !reducedMotion());
   useEffect(() => { if (!onPage) setIntroSeen(true); }, [onPage, setIntroSeen]);
   const endSplash = useCallback(() => setSplash(false), []);
 
@@ -117,6 +119,12 @@ function App() {
     setTab(id);
     if (onPage) navigate(id === 'feed' ? '/' : `/#${id}`);
   };
+  const goHome = () => {
+    goTab('feed');
+    setShowHero(true);
+    window.scrollTo(0, 0);
+    if (!reducedMotion()) setSplash(true); // a click or Enter skips it
+  };
   const openEntity = (name) => {
     setEntity(name);
     setTab('feed');
@@ -133,7 +141,7 @@ function App() {
       {festive?.on && <Snow />}
       {splash && <Splash onDone={endSplash} />}
       <Header
-          tab={activeTab} setTab={goTab} lang={lang} setLang={switchLang}
+          tab={activeTab} setTab={goTab} onHome={goHome} lang={lang} setLang={switchLang}
           onOpenSearch={() => setSearchOpen(true)} onOpenStack={() => setStackOpen(true)}
           stackCount={stack.length} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} festive={festive}
       />

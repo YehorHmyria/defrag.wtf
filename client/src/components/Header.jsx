@@ -51,10 +51,10 @@ const LangSelect = ({ lang, setLang }) => (
  * Regular top bar: logo, section links, then search and settings on the right.
  * Below the lg breakpoint the section links are in BottomNav.
  */
-const Header = ({ tab, setTab, onOpenSearch, onOpenStack, stackCount, lang, setLang, savedCount, radarCount, festive }) => (
+const Header = ({ tab, setTab, onHome, onOpenSearch, onOpenStack, stackCount, lang, setLang, savedCount, radarCount, festive }) => (
   <header className="sticky top-0 z-40 border-b border-base-border bg-primary/95 backdrop-blur">
     <div className="container mx-auto flex h-14 max-w-6xl items-stretch gap-3 px-4">
-      <button onClick={() => setTab('feed')} className="flex shrink-0 items-center gap-1.5 pr-1 sm:gap-2 sm:pr-2" aria-label={tr('Defrag home')}>
+      <button onClick={onHome} className="flex shrink-0 items-center gap-1.5 pr-1 sm:gap-2 sm:pr-2" aria-label={tr('Defrag home')}>
         <span className="relative"><LogoMark className="h-7 w-7" />{festive?.on && <SantaHat />}</span>
         <span className="font-heading text-[20px] font-semibold leading-none tracking-tight text-hot sm:text-[22px]">defrag</span>
       </button>
