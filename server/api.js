@@ -145,6 +145,11 @@ async function archiveMap(hubs) {
   };
 }
 
+// slow to build (every article is read), so visitors get the kept copy for up to 10 h while a fresh one loads
+const archiveMapCached = (hubs) => cached(`map:all:${hubs}`, 60 * 60_000, () => archiveMap(hubs))();
+/** Called at start, so the first visitor does not wait. 30 = the number of hubs GraphView asks for. */
+export const warmArchiveMap = () => archiveMapCached(30);
+
 /** An article's meta for visitors: without the Spanish text, which the event carries itself. */
 const publicMeta = ({ es: _es, ...meta } = {}) => meta;
 
@@ -305,7 +310,7 @@ router.get("/api/graph", guard(async (req, res) => {
 router.get("/api/map", guard(async (req, res) => {
   const hubs = clampInt(req.query.hubs, 18, 4, 40);
   if (req.query.days === "all") {
-    return res.json({ days: "all", ...(await cached(`map:all:${hubs}`, 30 * 60_000, () => archiveMap(hubs))()) });
+    return res.json({ days: "all", ...(await archiveMapCached(hubs)) });
   }
   const days = clampInt(req.query.days, 2, 1, 30);
   const data = await cached(`map:${days}:${hubs}`, 120_000, async () => {

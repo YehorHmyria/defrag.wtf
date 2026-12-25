@@ -58,6 +58,7 @@ test("old articles get known names from their titles, whole words and exact case
   assert.deepEqual(names("Meta ships a Rust compiler"), ["Meta", "Rust"]);
   assert.deepEqual(names("The meta of rust and Metadata"), []);
   assert.deepEqual(names("Claude Code 2 is out"), ["Claude Code"]);
+  assert.deepEqual(nameFromTitles([1, 2, 3].map(() => ({ title: "x", entities: [{ name: "Pro", type: "TECH" }] })).concat({ title: "iPhone 18 Pro", entities: null })).at(-1).entities, null);
   assert.deepEqual(names("Why C++ still matters"), ["C++"]);
   assert.deepEqual(nameFromTitles([{ title: "Meta", entities: [] }])[0].entities, []);
 });

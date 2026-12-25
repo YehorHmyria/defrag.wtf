@@ -5,7 +5,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { config } from "./server/config.js";
-import { router, loadEvent, loadEntity, loadEntitySlugs, loadRelated, loadTopEvents, loadRecentEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, editionDates } from "./server/api.js";
+import { router, loadEvent, loadEntity, loadEntitySlugs, loadRelated, loadTopEvents, loadRecentEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, editionDates, warmArchiveMap } from "./server/api.js";
 import { runDefragProcess } from "./server/pipeline.js";
 import { withMeta, describe } from "./server/meta.js";
 import { slugify } from "./server/slug.js";
@@ -392,6 +392,7 @@ if (config.isConfigured && !config.staging) {
 const server = app.listen(config.port, () => {
   console.log(`\n🚀 Defrag.WTF backend on :${config.port}`);
   console.log(config.staging ? "🧪 Staging: no ingestion, no analytics, closed to search engines" : `⏰ Ingestion schedule: ${config.ingestCron} (UTC)`);
+  if (config.isConfigured) warmArchiveMap().catch((err) => console.error("❌ Archive map:", err.message));
   if (config.staging && config.isConfigured) loadSamples().catch((err) => console.error("❌ Staging samples:", err.message));
   console.log(`🔧 Manual: POST /api/defrag/run  (header x-defrag-secret)\n`);
 });

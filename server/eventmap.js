@@ -65,6 +65,9 @@ export function buildEventMap(events, articles, { hubs = 18, perHub = 16 } = {})
   };
 }
 
+// names that are also parts of many product names or plain headline words
+const NOT_A_NAME = new Set(["Pro", "Max", "Plus", "Mini", "Air", "Ultra", "Lite", "Web", "App", "Agent", "Agents", "Internet"]);
+
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
@@ -77,7 +80,7 @@ export function nameFromTitles(articles, { minCount = 3 } = {}) {
   for (const a of articles) {
     for (const e of a.entities || []) {
       const name = String(e.name);
-      if (name.length < 3 || !/^[A-Z]|[a-z][A-Z]/.test(name)) continue;
+      if (name.length < 3 || NOT_A_NAME.has(name) || !/^[A-Z]|[a-z][A-Z]/.test(name)) continue;
       const k = known.get(name) || { count: 0, type: e.type };
       k.count++;
       known.set(name, k);
