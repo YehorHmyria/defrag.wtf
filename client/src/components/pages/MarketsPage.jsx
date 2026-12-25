@@ -80,6 +80,11 @@ const MarketsPage = ({ lang }) => {
   const [days, setDays] = useSessionState('defrag_markets_days', 30);
   const [sort, setSort] = useState('big');
   const { data, loading, error } = useAsync(() => getMarkets({ symbol, days }), [symbol, days]);
+  // The asset list comes with the first answer and would push the period row down, so both rows wait for it.
+  // After that they stay, also while a failed load is tried again.
+  const [assets, setAssets] = useState(null);
+  const known = data?.assets || (error && !assets ? [] : null);
+  if (known && known !== assets) setAssets(known);
   usePageTitle(`${tr('Markets: crypto, tech stocks and the news')} | Defrag`);
   useEffect(() => { track('markets_opened', { symbol, days }); }, [symbol, days]);
 
@@ -111,10 +116,12 @@ const MarketsPage = ({ lang }) => {
         </p>
       </header>
 
-      <div className="mb-5 space-y-3">
-        {data?.assets ? <AssetPicker assets={data.assets} value={symbol} onChange={setSymbol} /> : null}
-        <Toggle value={days} options={RANGES} onChange={setDays} label={tr('Period')} />
-      </div>
+      {assets && (
+        <div className="mb-5 space-y-3">
+          {assets.length > 0 ? <AssetPicker assets={assets} value={symbol} onChange={setSymbol} /> : null}
+          <Toggle value={days} options={RANGES} onChange={setDays} label={tr('Period')} />
+        </div>
+      )}
 
       {loading && !data ? (
         <LoadingState rows={2} />
