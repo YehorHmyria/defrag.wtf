@@ -154,7 +154,8 @@ function App() {
         />
       )}
 
-      <div className="container mx-auto px-4 max-w-6xl">
+      {/* the key makes a page a new block, not the feed block moved up a screen when the hero goes away */}
+      <div key={onPage ? 'page' : 'home'} className="container mx-auto px-4 max-w-6xl">
         <main className="mt-5 lg:mt-8" id="feed-start">
           {route.name === 'event' && <EventPage key={route.id} id={route.id} lang={lang} saved={saved} onSave={toggleSave} />}
           {route.name === 'company' && (

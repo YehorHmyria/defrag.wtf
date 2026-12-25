@@ -91,7 +91,9 @@ const Hero = ({ stats, onEnter }) => {
     return () => { cancelAnimationFrame(rafRef.current); ro.disconnect(); mo.disconnect(); };
   }, [paint]);
 
-  const before = stats?.articles_24h, after = stats?.events_24h;
+  // until the numbers arrive the counter keeps its place, unseen, so nothing below it moves
+  const counted = Boolean(stats?.articles_24h && stats?.events_24h);
+  const before = counted ? stats.articles_24h : 100, after = counted ? stats.events_24h : 50;
 
   return (
     <section
@@ -123,15 +125,13 @@ const Hero = ({ stats, onEnter }) => {
         </p>
 
         <div className="mt-5 flex sm:mt-7 flex-wrap items-center justify-center gap-x-8 gap-y-5">
-        {before && after ? (
-          <div className="flex items-end gap-3">
-            <span className="font-heading text-5xl leading-none tabular-nums text-main">{lerpInt(before, after, p)}</span>
-            <span className="pb-1 text-[11px] uppercase text-muted" style={{ letterSpacing: '0.15em' }}>
-              {p < 0.5 ? tr('articles in 24h') : tr('events after merge')}
-              <span className="ml-2 border border-base-border bg-secondary px-1.5 py-0.5 text-main">{before} → {after}</span>
-            </span>
-          </div>
-        ) : null}
+        <div className={`flex items-end gap-3 ${counted ? '' : 'invisible'}`}>
+          <span className="font-heading text-5xl leading-none tabular-nums text-main">{lerpInt(before, after, p)}</span>
+          <span className="pb-1 text-[11px] uppercase text-muted" style={{ letterSpacing: '0.15em' }}>
+            {p < 0.5 ? tr('articles in 24h') : tr('events after merge')}
+            <span className="ml-2 border border-base-border bg-secondary px-1.5 py-0.5 text-main">{before} → {after}</span>
+          </span>
+        </div>
 
         <div className="flex flex-wrap justify-center gap-3">
           <button onClick={onEnter} className="flex items-center gap-2 bg-[#232323] px-5 py-3 text-xs uppercase text-white transition-colors hover:bg-[#3a3835]" style={{ letterSpacing: '0.34px' }}>

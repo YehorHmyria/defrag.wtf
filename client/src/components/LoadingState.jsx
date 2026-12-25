@@ -11,8 +11,9 @@ const Skeleton = () => (
   </div>
 );
 
+/** One screen tall at least, so the footer waits below the fold and does not jump when the content arrives. */
 const LoadingState = ({ rows = 4 }) => (
-  <div className="space-y-4" role="status" aria-label={tr('Loading')}>
+  <div className="min-h-screen space-y-4" role="status" aria-label={tr('Loading')}>
     {Array.from({ length: rows }, (_, i) => <Skeleton key={i} />)}
   </div>
 );

@@ -111,10 +111,13 @@ const MarketsPage = ({ lang }) => {
         </p>
       </header>
 
-      <div className="mb-5 space-y-3">
-        {data?.assets ? <AssetPicker assets={data.assets} value={symbol} onChange={setSymbol} /> : null}
-        <Toggle value={days} options={RANGES} onChange={setDays} label={tr('Period')} />
-      </div>
+      {/* both rows appear together: the asset list comes with the data and would push the period row down */}
+      {(data || error) && (
+        <div className="mb-5 space-y-3">
+          {data?.assets ? <AssetPicker assets={data.assets} value={symbol} onChange={setSymbol} /> : null}
+          <Toggle value={days} options={RANGES} onChange={setDays} label={tr('Period')} />
+        </div>
+      )}
 
       {loading && !data ? (
         <LoadingState rows={2} />
