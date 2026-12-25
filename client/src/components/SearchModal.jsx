@@ -84,13 +84,13 @@ const SearchModal = ({ isOpen, onClose, lang }) => {
            <input 
              ref={inputRef}
              type="text"
-             className="flex-1 bg-transparent border-none outline-none text-main font-mono placeholder-muted text-lg"
+             className="min-w-0 flex-1 bg-transparent border-none text-main focus-visible:!outline-none font-mono placeholder-muted text-lg"
              placeholder={tr('Search database...')}
              value={query}
              onChange={(e) => setQuery(e.target.value)}
              autoComplete="off"
            />
-           <div className="hidden md:flex items-center text-xs text-neutral-500 border border-neutral-800 px-2 py-1 rounded select-none">
+           <div className="ml-3 hidden shrink-0 md:flex items-center text-xs text-muted border border-base-border px-2 py-1 rounded select-none">
              {tr('ESC to close')}
            </div>
         </div>

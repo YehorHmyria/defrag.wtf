@@ -93,6 +93,54 @@ async function fetchAll(hours, max = 6000) {
   return out;
 }
 
+const LIGHT_COLS = "id,event_id,impact_score,published_at,entities,source_name,source_kind";
+
+/**
+ * Every article ever collected, in pages, with only the columns that grouping and counting need.
+ * The second sort key keeps the pages stable when many articles share a publication time.
+ */
+async function fetchArchive(max = 100_000) {
+  const out = [];
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await supabase
+      .from("defrag_articles")
+      .select(LIGHT_COLS)
+      .order("published_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+/** All articles of the given events. An event without event_id is a single article and goes by its id. */
+async function fetchByEvents(ids) {
+  const out = new Map();
+  for (let i = 0; i < ids.length; i += 60) {
+    const list = ids.slice(i, i + 60).join(",");
+    const { data, error } = await supabase.from("defrag_articles").select(COLS).or(`event_id.in.(${list}),id.in.(${list})`);
+    if (error) throw new Error(error.message);
+    for (const a of data || []) out.set(a.id, a);
+  }
+  return [...out.values()];
+}
+
+/** The map of the whole archive: hubs are counted over everything, full texts are read only for the dots shown. */
+async function archiveMap(hubs) {
+  const light = await fetchArchive();
+  const events = groupEvents(light);
+  const map = buildEventMap(events, light, { hubs, perHub: 16 });
+  const full = new Map(groupEvents(await fetchByEvents(map.events.map((e) => e.id))).map((e) => [e.id, e]));
+  return {
+    ...map,
+    events: map.events.filter((e) => full.has(e.id)).map((e) => ({ ...full.get(e.id), hubs: e.hubs })),
+    total: events.length,
+    since: light.at(-1)?.published_at || null,
+  };
+}
+
 /** An article's meta for visitors: without the Spanish text, which the event carries itself. */
 const publicMeta = ({ es: _es, ...meta } = {}) => meta;
 
@@ -249,10 +297,13 @@ router.get("/api/graph", guard(async (req, res) => {
   res.json(data);
 }));
 
-/** Event map: the busiest entities as hubs, their events (full event objects) as dots. */
+/** Event map: the busiest entities as hubs, their events (full event objects) as dots. days=all: the whole archive. */
 router.get("/api/map", guard(async (req, res) => {
-  const days = clampInt(req.query.days, 2, 1, 30);
   const hubs = clampInt(req.query.hubs, 18, 4, 40);
+  if (req.query.days === "all") {
+    return res.json({ days: "all", ...(await cached(`map:all:${hubs}`, 30 * 60_000, () => archiveMap(hubs))()) });
+  }
+  const days = clampInt(req.query.days, 2, 1, 30);
   const data = await cached(`map:${days}:${hubs}`, 120_000, async () => {
     const articles = await fetchWindow(days * 24, 1500);
     return { days, ...buildEventMap(groupEvents(articles), articles, { hubs, perHub: 16 }) };
@@ -540,6 +591,7 @@ const askQuota = createDailyQuota({ perClient: config.askDailyPerClient, total: 
 const STOPWORDS = new Set("what which when where who whom whose why how is are was were be been the a an of to in on for and or with by at from about this that these those did does do has have had happened new latest recent tell me show give any anything".split(" "));
 
 router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) => {
+  if (!config.askEnabled) return res.status(404).json({ error: "Ask Defrag is switched off for now." });
   const client = clientKey(req);
   const shape = hopShape(req);
   if (!seenShapes.has(shape) && seenShapes.size < 10) {

@@ -9,9 +9,10 @@ import { getMap } from '../lib/api';
 import { track } from '../lib/analytics';
 import { kindLabel } from '../lib/format';
 import { useAsync, useSessionState } from '../lib/hooks';
-import { tr, plural } from '../lib/i18n';
+import { tr, plural, locale } from '../lib/i18n';
 
-const RANGES = [[1, '24H'], [2, '48H'], [7, '7D']];
+const RANGES = [[1, '24H'], [2, '48H'], [7, '7D'], ['all', 'All time']];
+const rangeText = (days) => (days === 'all' ? tr('all time') : days === 1 ? tr('24 hours') : plural(days, 'day'));
 const VIEW_KEY = 'defrag_graph_view';
 
 // The map view (pan and zoom) changes on every wheel tick, so it goes straight to sessionStorage
@@ -27,7 +28,7 @@ const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
   const [days, setDays] = useSessionState('defrag_graph_days', 2);
   const [selected, setSelected] = useSessionState('defrag_graph_selected', null); // { type: 'hub' | 'event', id }
   const [played, setPlayed] = useSessionState('defrag_graph_played', false);
-  const { data, loading, error } = useAsync(() => getMap({ days, hubs: 18 }), [days]);
+  const { data, loading, error } = useAsync(() => getMap({ days, hubs: days === 'all' ? 30 : 18 }), [days]);
   const listRef = useRef(null);
 
   const hubs = useMemo(() => new Map((data?.hubs || []).map((h) => [h.id, h])), [data]);
@@ -59,7 +60,7 @@ const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
     hub = hubs.get(sel.id);
     list = data.events.filter((e) => e.hubs.includes(sel.id));
     title = hub.name;
-    sub = `${kindLabel(hub.type)} · ${plural(hub.count, 'event')} · ${days === 1 ? tr('24 hours') : plural(days, 'day')}` +
+    sub = `${kindLabel(hub.type)} · ${plural(hub.count, 'event')} · ${rangeText(days)}` +
       (list.length < hub.count ? ` · ${tr('top {n} by impact', { n: list.length })}` : '');
   } else if (data && sel?.type === 'event') {
     const ev = data.events.find((e) => e.id === sel.id);
@@ -76,6 +77,13 @@ const GraphView = ({ lang, saved, onSave, onOpenEntity }) => {
           <p className="max-w-xl text-xs text-muted">
             {tr('The most mentioned companies and technologies are hubs; every dot is a news event about them. Scroll to zoom, drag to pan, click a hub to list its news below.')}
           </p>
+          {data?.total > 0 && (
+            <p className="mt-1 text-xs text-muted">
+              {tr('Since {date}: {events} in the archive. Dots are the highest-impact ones for each hub.', {
+                events: plural(data.total, 'event'), date: new Date(data.since).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }),
+              })}
+            </p>
+          )}
         </div>
         <div className="flex border border-base-border" role="group" aria-label={tr('Time range')}>
           {RANGES.map(([v, l]) => (

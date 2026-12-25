@@ -53,6 +53,8 @@ const pwa = VitePWA({
 })
 
 export default defineConfig({
+  // Ask Defrag shows only when ENABLE_ASK=true at build time (nav.js)
+  define: { __ASK__: JSON.stringify(process.env.ENABLE_ASK === 'true') },
   plugins: [
     react(),
     pwa,

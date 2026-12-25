@@ -26,6 +26,8 @@ export const config = {
   groqModel: env.GROQ_MODEL || "openai/gpt-oss-20b",
   // Picks descriptions (English + Ukrainian): a stronger model with its own daily limit on Groq.
   picksModel: env.PICKS_MODEL || "openai/gpt-oss-120b",
+  // Ask Defrag is switched off for now; ENABLE_ASK=true (also read when the client is built) brings it back.
+  askEnabled: env.ENABLE_ASK === "true",
   // Ask Defrag runs on its own bucket too, so visitors' questions cannot use up the ingestion's daily limit.
   askModel: env.ASK_MODEL || env.PICKS_MODEL || "openai/gpt-oss-120b",
   // Ukrainian title/summary doubles the output tokens; can be switched off.

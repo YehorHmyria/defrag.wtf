@@ -27,6 +27,7 @@ import { useRoute, navigate, langOfPath, pathInLang } from './lib/router';
 import { track } from './lib/analytics';
 import { useLocalStorage, useSessionState, useAsync } from './lib/hooks';
 import { getAlerts, getStats } from './lib/api';
+import { ASK_ENABLED } from './components/nav';
 import { normalizeSaved } from './lib/format';
 import { setLanguage, tr } from './lib/i18n';
 
@@ -44,7 +45,10 @@ function App() {
   useEffect(() => { if (!onPage) setIntroSeen(true); }, [onPage, setIntroSeen]);
   const endSplash = useCallback(() => setSplash(false), []);
 
-  const [tab, setTab] = useState(() => (window.location.hash.slice(1) || 'feed'));
+  const [tab, setTab] = useState(() => {
+    const id = window.location.hash.slice(1);
+    return !id || (id === 'ask' && !ASK_ENABLED) ? 'feed' : id;
+  });
   const [stack, setStack] = useLocalStorage('defrag_stack', []);
   const [keptLang, setLang] = useLocalStorage('defrag_lang', 'en');
   // a /uk or /es address opens in its language (and stays so on the next pages)
@@ -165,7 +169,7 @@ function App() {
           )}
           {!onPage && tab === 'graph' && <GraphView lang={lang} saved={saved} onSave={toggleSave} onOpenEntity={openEntity} />}
           {!onPage && tab === 'trends' && <TrendsView />}
-          {!onPage && tab === 'ask' && <AskView />}
+          {!onPage && ASK_ENABLED && tab === 'ask' && <AskView />}
           {!onPage && tab === 'saved' && (
             saved.length === 0 ? (
               <div className="text-center py-24 text-muted border border-dashed border-base-border">{tr('Nothing saved yet. Use “save” on any event.')}</div>

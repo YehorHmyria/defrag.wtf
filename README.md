@@ -37,7 +37,7 @@ presence of a primary source (vendor blog / advisory / CVE).
 * **Entity knowledge graph** – interactive force‑directed graph of companies, technologies, products and people
 * **Stack Radar** – set your stack (or import `package.json`); get only the CVEs, deprecations and outages that touch it
 * **Trends** – which entities and kinds of news are heating up over time
-* **Ask Defrag** – RAG question answering over the article base, with citations
+* **Ask Defrag** – RAG question answering over the article base, with citations (off for now; `ENABLE_ASK=true` brings it back)
 * **12 sources**: TechCrunch, The Verge, Wired, Ars Technica, The Register, InfoQ, BleepingComputer, GitHub Blog,
   Cloudflare Blog, Lobsters, Hacker News (API), CISA Known Exploited Vulnerabilities (structured, no LLM)
 * Server‑side full‑text search (Postgres `tsvector`), Ctrl/⌘+K
@@ -172,9 +172,10 @@ This installs dependencies and builds the client into static assets.
 | `GET /api/events` | Clustered events. Params: `days`, `type` (signal/trash/all), `sort` (impact/recent/relevance/coverage), `stack`, `tag`, `event_type`, `page` |
 | `GET /api/articles` | Flat article list, `q` = full‑text search |
 | `GET /api/graph` | Entity co‑occurrence graph (`days`, `min`, `nodes`) |
+| `GET /api/map` | Event map (`days` or `all`, `hubs`) |
 | `GET /api/trends` | Per‑day event counts per entity |
 | `GET /api/alerts?stack=` | Security / deprecation / outage events touching a stack |
-| `POST /api/ask` | RAG answer with citations (rate limited) |
+| `POST /api/ask` | RAG answer with citations (rate limited, only with `ENABLE_ASK=true`) |
 | `GET /api/stats`, `/api/sources`, `/health` | Metadata |
 | `POST /api/defrag/run` | Trigger ingestion (header `x-defrag-secret`) |
 

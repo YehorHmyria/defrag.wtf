@@ -3,6 +3,7 @@ import { PageCrumbs, SectionTitle } from './parts';
 import { usePageTitle } from '../../lib/hooks';
 import { isOptedOut, setOptOut, browserSaysNo } from '../../lib/analytics';
 import { tr, rich, locale } from '../../lib/i18n';
+import { ASK_ENABLED } from '../nav';
 
 const CONTACT_URL = 'https://github.com/YehorHmyria/defrag.wtf/issues';
 const UPDATED = '2026-12-12';
@@ -54,9 +55,9 @@ const PrivacyPage = () => {
         <p>{tr('PostHog receives your IP address and browser details with each request, which it uses to estimate your country and device type. We don\'t ask for your name or email, and we don\'t link this data to you.')}</p>
       </Block>
 
-      <Block title={tr('Questions you ask')}>
+      {ASK_ENABLED && <Block title={tr('Questions you ask')}>
         <p>{tr('A question typed into Ask is sent to our server and to Groq, the AI provider that writes the answer from Defrag sources. We don\'t store questions, and their text is not sent to analytics: we only count whether a question got an answer.')}</p>
-      </Block>
+      </Block>}
 
       <Block title={tr('What stays in your browser')}>
         <p>{tr('Defrag keeps your theme, language, decorations switch, stack, saved events and your analytics choice in your browser\'s local storage, and the state of open pages (filters, the map view, the last answer) in session storage. The pages you opened are also kept for reading offline, for up to 7 days. None of it is sent to us. Clearing your browser data removes it. We don\'t set cookies, and PostHog stores nothing on your device.')}</p>
