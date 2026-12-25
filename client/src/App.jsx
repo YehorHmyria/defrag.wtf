@@ -150,6 +150,7 @@ function App() {
       {!onPage && tab === 'feed' && showHero && (
         <Hero
           stats={statsQ.data}
+          loading={statsQ.loading}
           onEnter={() => document.getElementById('feed-start')?.scrollIntoView({ behavior: 'smooth' })}
         />
       )}
