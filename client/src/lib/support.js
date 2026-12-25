@@ -9,7 +9,9 @@
  *
  * Everything here is public: the repository and the page both show it. Never put a card number here.
  */
-const METHODS = [];
+const METHODS = [
+  { id: 'kofi', label: 'Ko-fi', href: 'https://ko-fi.com/yehorhmyria', note: 'One-time or monthly, paid through PayPal', note_uk: 'Разово або щомісяця, оплата через PayPal' },
+];
 
 /** Pure: keeps entries that can work, an https link or a text to copy. */
 export const validMethods = (list) =>
