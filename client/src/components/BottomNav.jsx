@@ -5,6 +5,7 @@ import { useInstallMode, promptInstall } from '../lib/install';
 import { track } from '../lib/analytics';
 import { FestiveToggle } from './Festive';
 import { tr } from '../lib/i18n';
+import SupportLink from './SupportLink';
 
 const ICONS = {
   feed: Newspaper, coffeed: Coffee, picks: Sparkles, ask: MessageCircleQuestion,
@@ -63,6 +64,8 @@ const BottomNav = ({ tab, setTab, savedCount, radarCount, festive, member }) => 
                 );
               })}
             </nav>
+            <SupportLink place="menu" size={16} onClick={() => setOpen(false)}
+              className="mt-2 flex h-12 w-full items-center gap-3 border border-base-border px-3 text-[12px] uppercase tracking-[0.08em] text-muted" />
             {festive && (
               <FestiveToggle {...festive} className="mt-2 flex h-12 w-full items-center gap-3 border border-base-border px-3 text-[12px] uppercase tracking-[0.08em] text-muted" />
             )}

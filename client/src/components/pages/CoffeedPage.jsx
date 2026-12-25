@@ -2,12 +2,14 @@ import { useEffect, useRef, useCallback } from 'react';
 import { ArrowRight, ArrowLeft, ExternalLink, Bookmark, BookmarkCheck, ShieldAlert, Layers } from 'lucide-react';
 import Link from '../Link';
 import LoadingState from '../LoadingState';
+import SupportLink from '../SupportLink';
 import { SectionTitle, ShareButton } from './parts';
 import { getCoffeed } from '../../lib/api';
 import { useAsync, useLocalStorage, usePageTitle } from '../../lib/hooks';
 import { bullets, typeLabel, hotTypes } from '../../lib/format';
 import { eventPath } from '../../lib/slug';
 import { track } from '../../lib/analytics';
+import { supportReady } from '../../lib/support';
 import { tr, plural, localized, locale } from '../../lib/i18n';
 
 const longDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -241,6 +243,12 @@ const CoffeedPage = ({ date, lang, stack, saved, onSave, onOpenStack }) => {
           {ed.next && <Link to={`/coffeed/${ed.next}`} className="chip">{tr('Next edition')}{' '}<ArrowRight size={11} /></Link>}
           <ShareButton title={`${tr('Coffeed No. {n}', { n: ed.issue })} | Defrag`} />
         </div>
+        {supportReady && (
+          <p className="mt-6 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted">
+            {tr('Enjoyed this issue?')}
+            <SupportLink place="coffeed" className="inline-flex items-center gap-1.5 text-main underline hover:text-accent" />
+          </p>
+        )}
       </footer>
     </div>
   );
