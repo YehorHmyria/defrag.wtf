@@ -34,7 +34,9 @@ const SITE = (process.env.SITE_URL || "https://defrag.ink").replace(/\/$/, "");
 
 const app = express();
 app.disable("x-powered-by");
-app.set("trust proxy", 1); // req.ip = the address that reached Railway; the visitor's own: security.js clientIp()
+// Railway replaces X-Forwarded-For with "who connected, its own edge", so req.ip must be the address before the
+// last one (Cloudflare, or a direct caller). The visitor's own address: security.js clientIp()
+app.set("trust proxy", 2);
 app.use(securityHeaders(contentSecurityPolicy(inlineScriptHashes(builtIndex))));
 // one address for the site: www and the old domain move to SITE_URL (once they point to this service)
 const MOVED_HOSTS = new Set(["www.defrag.ink", "defrag.wtf", "www.defrag.wtf"]);

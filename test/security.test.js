@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
 import { createHash } from "node:crypto";
+import express from "express";
 import {
   clientIp, clientKey, hopShape, createRateLimit, inlineScriptHashes, contentSecurityPolicy, isPrivateAddress, assertPublicUrl, publicLookup,
 } from "../server/security.js";
@@ -72,11 +74,21 @@ test("Ask cannot use up a model's daily requests, and does not share the ingesti
   assert.notEqual(config.askModel, config.groqModel);
 });
 
-test("visitor IP: the same with or without extra internal hops; forged entries are ignored", () => {
-  const via = (xff, cf) => ({ ip: xff.split(", ").pop(), headers: { "x-forwarded-for": xff, ...(cf ? { "cf-connecting-ip": cf } : {}) } });
-  const v = "198.51.100.7";
-  for (const xff of [`${v}, 172.68.1.1`, `${v}, 172.68.1.1, 100.64.0.3`, `${v}, 172.68.1.1, fd12::1`, v]) assert.equal(clientIp(via(xff, v)), v, xff);
-  // straight to Railway with a forged chain and header: the address Railway saw wins
-  assert.equal(clientIp(via("1.2.3.4, 172.68.1.1, 203.0.113.5", "1.2.3.4")), "203.0.113.5");
-  assert.equal(hopShape(via(`${v}, 172.68.1.1, 100.64.0.3`, v)), "public > cloudflare > private | cf");
+test("visitor IP: Railway's two-address X-Forwarded-For, through Cloudflare and direct", async () => {
+  const app = express();
+  app.set("trust proxy", Number(/app\.set\("trust proxy", (\d+)\)/.exec(fs.readFileSync(new URL("../server.js", import.meta.url), "utf8"))[1]));
+  app.get("/", (q, r) => r.send(clientIp(q)));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const ask = async (xff) => (await fetch(`http://127.0.0.1:${server.address().port}/`, { headers: { "x-forwarded-for": xff, "cf-connecting-ip": "198.51.100.7" } })).text();
+  try {
+    // Railway's edge address differs between requests; the visitor must not
+    assert.equal(await ask("172.68.1.1, 152.233.0.1"), "198.51.100.7");
+    assert.equal(await ask("162.158.9.9, 152.233.0.2"), "198.51.100.7");
+    // past Cloudflare with a forged header: the address that connected counts
+    assert.equal(await ask("203.0.113.5, 152.233.0.1"), "203.0.113.5");
+  } finally {
+    server.close();
+  }
+  assert.equal(hopShape({ headers: { "x-forwarded-for": "172.68.1.1, 152.233.0.1", "cf-connecting-ip": "198.51.100.7" } }), "cloudflare > public | cf");
 });
