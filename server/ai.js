@@ -331,9 +331,10 @@ export function extractAdvisory(v) {
  * Output is capped and long provider waits fail fast (err.quota) so a visitor never hangs.
  */
 export async function answerFromContext(question, context) {
-  const reasoning = /gpt-oss/.test(config.groqModel) ? { reasoning_effort: "low" } : {};
+  const reasoning = /gpt-oss/.test(config.askModel) ? { reasoning_effort: "low" } : {};
   const completion = await chat(
     {
+      model: config.askModel,
       messages: [
         {
           role: "system",

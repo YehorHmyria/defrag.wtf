@@ -73,8 +73,10 @@ test("chat: a daily 429 stops at once, never sleeps for Retry-After, and the mod
   // the next call does not even reach Groq
   await assert.rejects(() => answerFromContext("q", "[1] ctx"), (err) => err.quota === true);
   assert.equal(client.calls.length, 1);
-  assert.ok(budgetFor().blockedForSec() > 800);
-  assert.ok(budgetSnapshot().ingestion_model.blocked_for_s > 800);
+  // Ask runs on its own model: its quota never stops ingestion
+  assert.equal(client.calls[0].model, config.askModel);
+  assert.ok(budgetFor(config.askModel).blockedForSec() > 800);
+  assert.equal(budgetSnapshot().ingestion_model.blocked_for_s, 0);
 });
 
 test("chat: a per-minute 429 is retried after its Retry-After and then succeeds", async () => {

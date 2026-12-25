@@ -1,9 +1,12 @@
 import axios from "axios";
 import * as cheerio from "cheerio";
+import { assertPublicUrl, publicOnly } from "./security.js";
 
 export async function scrapeArticleContent(url) {
   try {
+    assertPublicUrl(url); // links come from Hacker News and Lobsters: anyone can submit one
     const response = await axios.get(url, {
+      ...publicOnly,
       timeout: 10000,
       maxContentLength: 3 * 1024 * 1024,
       headers: { "User-Agent": "Mozilla/5.0 (compatible; DefragBot/2.0; +https://defrag.ink)" },

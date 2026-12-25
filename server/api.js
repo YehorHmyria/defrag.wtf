@@ -2,6 +2,7 @@ import express from "express";
 import crypto from "crypto";
 import { config } from "./config.js";
 import { createCache } from "./cache.js";
+import { clientKey, createRateLimit } from "./security.js";
 import { supabase } from "./db.js";
 import { SOURCES, trustByName, kindByName } from "./sources.js";
 import { computeCredibility } from "./scoring.js";
@@ -161,7 +162,7 @@ router.get("/api/articles", guard(async (req, res) => {
   if (req.query.q) query = query.textSearch("fts", String(req.query.q).slice(0, 100), { type: "websearch", config: "english" });
 
   const { data, error } = await query;
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) throw new Error(error.message); // logged; the visitor gets a plain "Internal error"
   res.json(data);
 }));
 
@@ -507,7 +508,8 @@ router.get("/api/stats", guard(async (req, res) => {
     };
   })();
   // the LLM budget is live (not part of the 60 s cache)
-  res.json({ ...data, llm_budget: { ...budgetSnapshot(), last_quota_stop: runState.lastQuota } });
+  const { requests_remaining, tokens_remaining } = budgetSnapshot().ingestion_model.ingestion;
+  res.json({ ...data, llm_budget: { requests_remaining, tokens_remaining, last_quota_stop: runState.lastQuota } });
 }));
 
 router.get("/api/sources", (req, res) =>
@@ -515,19 +517,13 @@ router.get("/api/sources", (req, res) =>
 );
 
 // ---- Ask Defrag (RAG over the article base) ---------------------------------
-const askHits = new Map();
-const askQuota = createDailyQuota({
-  perClient: Number(process.env.ASK_DAILY_PER_CLIENT) || 40,
-  total: Number(process.env.ASK_DAILY_TOTAL) || 400,
-});
+const askRate = createRateLimit({ max: 6, windowMs: 60_000 });
+const askQuota = createDailyQuota({ perClient: config.askDailyPerClient, total: config.askDailyTotal });
 const STOPWORDS = new Set("what which when where who whom whose why how is are was were be been the a an of to in on for and or with by at from about this that these those did does do has have had happened new latest recent tell me show give any anything".split(" "));
 
 router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) => {
-  const ip = req.ip;
-  const now = Date.now();
-  const hits = (askHits.get(ip) || []).filter((t) => now - t < 60_000);
-  if (hits.length >= 6) return res.status(429).json({ error: "Rate limit: 6 questions per minute" });
-  askHits.set(ip, [...hits, now]);
+  const client = clientKey(req);
+  if (!askRate.hit(client)) return res.status(429).json({ error: "Rate limit: 6 questions per minute" });
 
   const question = String(req.body?.question || "").trim().slice(0, 300);
   const check = checkQuestion(question);
@@ -545,10 +541,10 @@ router.post("/api/ask", express.json({ limit: "4kb" }), guard(async (req, res) =
     .textSearch("fts", words.join(" or "), { type: "websearch", config: "english" })
     .order("published_at", { ascending: false })
     .limit(8);
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) throw new Error(error.message); // logged; the visitor gets a plain "Internal error"
   if (!data?.length) return res.json({ answer: "No matching articles in the Defrag database.", sources: [] });
 
-  const limit = askQuota.take(ip);
+  const limit = askQuota.take(client);
   if (limit) {
     return res.status(429).json({
       error: limit === "client" ? "Daily limit reached for your connection. Try again tomorrow." : "Ask Defrag has reached its daily limit. Try again tomorrow.",
@@ -586,5 +582,3 @@ function trigger(secret, res) {
 }
 
 router.post("/api/defrag/run", (req, res) => trigger(req.get("x-defrag-secret"), res));
-// legacy (secret in the URL ends up in logs; kept for the existing button)
-router.get("/api/defrag-now", (req, res) => trigger(req.query.secret, res));

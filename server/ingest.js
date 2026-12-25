@@ -4,6 +4,7 @@
  * assets host, everything else goes to the EU ingestion host.
  */
 import express from "express";
+import { clientIp } from "./security.js";
 
 const API_HOST = "https://eu.i.posthog.com";
 const ASSETS_HOST = "https://eu-assets.i.posthog.com";
@@ -31,11 +32,11 @@ export function targetUrl(originalUrl) {
 
 export function ingestProxy() {
   const router = express.Router();
-  router.use("/ingest", express.raw({ type: () => true, limit: "20mb" }), async (req, res) => {
+  router.use("/ingest", express.raw({ type: () => true, limit: "5mb" }), async (req, res) => {
     try {
       const url = targetUrl(req.originalUrl);
       // static files need no visitor IP; events do (country lookup)
-      const headers = forwardHeaders(req.headers, url.startsWith(ASSETS_HOST) ? null : req.ip);
+      const headers = forwardHeaders(req.headers, url.startsWith(ASSETS_HOST) ? null : clientIp(req));
       const hasBody = !["GET", "HEAD"].includes(req.method) && Buffer.isBuffer(req.body) && req.body.length;
       const r = await fetch(url, {
         method: req.method,

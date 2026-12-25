@@ -16,6 +16,7 @@ import {
   jsonLdScript, breadcrumbs, newsArticle, itemList, robotsTxt, llmsTxt,
 } from "./server/seo.js";
 import { ingestProxy } from "./server/ingest.js";
+import { contentSecurityPolicy, inlineScriptHashes, securityHeaders } from "./server/security.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -26,17 +27,20 @@ if (!config.isConfigured) {
   console.warn("ℹ️  Using SUPABASE_ANON_KEY for writes. Set SUPABASE_SERVICE_KEY and enable RLS (see migration 002).");
 }
 
+const INDEX = path.join(__dirname, "client/dist/index.html");
+const builtIndex = fs.existsSync(INDEX) ? fs.readFileSync(INDEX, "utf8") : "";
+
 const app = express();
-app.set("trust proxy", 1); // Railway / reverse proxies: correct client IP for rate limiting
+app.disable("x-powered-by");
+app.set("trust proxy", 1); // req.ip = the address that reached Railway; the visitor's own: security.js clientIp()
+app.use(securityHeaders(contentSecurityPolicy(inlineScriptHashes(builtIndex))));
 app.use(ingestProxy()); // before cors/json: PostHog analytics, passed through untouched
-app.use(cors());
+app.use("/api", cors()); // the news API is public and read-only
 app.use(router);
 
 // ---- page URLs: the app renders them; the server fills in the head tags and the page text -------
 const SITE = (process.env.SITE_URL || "https://defrag.ink").replace(/\/$/, "");
 const OG_IMAGE = `${SITE}/og.png`;
-const INDEX = path.join(__dirname, "client/dist/index.html");
-
 app.get("/robots.txt", (req, res) => res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(robotsTxt(SITE)));
 app.get("/index.html", (req, res) => res.redirect(301, "/"));
 app.use(express.static(path.join(__dirname, "client/dist"), { index: false }));
