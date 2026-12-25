@@ -78,7 +78,7 @@ const Cabinet = ({ account, setStack }) => {
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState(null);
   const names = useAsync(() => getEntities({ days: 7, limit: 40 }), []);
-  const popular = (names.data?.entities || []).filter((e) => e.type !== 'PERSON').map((e) => e.name);
+  const popular = names.loading ? null : (names.data?.entities || []).filter((e) => e.type !== 'PERSON').map((e) => e.name);
   const attempt = (work) => () => work().catch((err) => setFailed(messageOf(err)));
   const flip = (t) => save({ types: user.types.includes(t) ? user.types.filter((x) => x !== t) : [...user.types, t] });
   const setDigest = (digest) => { save({ digest }); track('newsletter_set', { digest }); };

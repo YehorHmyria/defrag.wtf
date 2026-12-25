@@ -9,16 +9,18 @@ const PRESETS = {
   'Python/ML': ['python', 'pytorch', 'fastapi', 'postgresql', 'kubernetes'],
   'Cloud/DevOps': ['aws', 'kubernetes', 'terraform', 'docker', 'linux'],
 };
+// hold the place of the suggestions while they load: about as wide as the usual names
+const WAITING = ['anthropic', 'microsoft', 'google', 'openai', 'nvidia', 'github', 'claude', 'apple', 'meta', 'linux', 'amazon', 'spacex', 'cloudflare', 'samsung'];
 const Label = ({ children }) => <div className="mb-2 text-[10px] tracking-widest text-muted">{children}</div>;
 
-/** The list of technologies and companies a reader follows: type, pick a preset or import a file. */
+/** The list of technologies and companies a reader follows: type, pick a preset or import a file. `suggestions`: null while loading. */
 const StackEditor = ({ stack, setStack, suggestions = [] }) => {
   const [text, setText] = useState('');
   const fileRef = useRef(null);
 
   const add = (items) => setStack([...new Set([...stack, ...items.map((s) => s.trim().toLowerCase()).filter(Boolean)])].slice(0, 60));
   const remove = (s) => setStack(stack.filter((x) => x !== s));
-  const more = suggestions.filter((s) => !stack.includes(s.toLowerCase())).slice(0, 14);
+  const more = (suggestions || WAITING).filter((s) => !stack.includes(s.toLowerCase())).slice(0, 14);
 
   const onFile = async (e) => {
     const file = e.target.files?.[0];
@@ -44,7 +46,7 @@ const StackEditor = ({ stack, setStack, suggestions = [] }) => {
       {more.length > 0 && (
         <>
           <Label>{tr('IN THE NEWS NOW')}</Label>
-          <div className="mb-6 flex flex-wrap gap-1.5">
+          <div className={`mb-6 flex flex-wrap gap-1.5 ${suggestions ? '' : 'invisible'}`}>
             {more.map((name) => <button key={name} className="chip" onClick={() => add([name])}>+ {name}</button>)}
           </div>
         </>
