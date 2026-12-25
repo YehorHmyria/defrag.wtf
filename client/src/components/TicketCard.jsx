@@ -45,9 +45,9 @@ const TicketCard = ({ event, index = 1, lang, isSaved, onSave }) => {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <a href={first.url} target="_blank" rel="noopener noreferrer" className="btn-ink">{tr('Read')}{' '}<ExternalLink size={12} /></a>
-          <button onClick={() => onSave?.(event)} className="btn-ink" aria-pressed={isSaved}>
+          {onSave && <button onClick={() => onSave(event)} className="btn-ink" aria-pressed={isSaved}>
             {isSaved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />}{isSaved ? tr('Saved') : tr('Save')}
-          </button>
+          </button>}
           <span className="ml-auto text-[11px] uppercase text-muted" style={{ letterSpacing: '0.34px' }}>
             {[...new Set(event.articles.map((a) => a.source_name))].slice(0, 3).join(' · ')}
           </span>

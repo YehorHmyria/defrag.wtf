@@ -17,6 +17,7 @@ BEGIN
         lang         TEXT NOT NULL DEFAULT ''en'',
         types        TEXT[] NOT NULL DEFAULT ''{}'',   -- kinds of news: SECURITY, RELEASE, ...
         stack        TEXT[] NOT NULL DEFAULT ''{}'',   -- companies and technologies, lower case
+        saved        UUID[] NOT NULL DEFAULT ''{}'',   -- saved news: event ids, newest first
         digest       TEXT NOT NULL DEFAULT ''off'' CHECK (digest IN (''off'', ''daily'', ''weekly'')),
         digest_key   TEXT,                             -- the last issue sent, so nobody gets it twice
         consent_at   TIMESTAMPTZ,                      -- when the newsletter was switched on
@@ -29,6 +30,8 @@ BEGIN
         user_id      UUID NOT NULL REFERENCES %2$I (id) ON DELETE CASCADE,
         expires_at   TIMESTAMPTZ NOT NULL
       )', p || '_sessions', p || '_users');
+    -- for a database where an earlier version of this file was run
+    EXECUTE format('ALTER TABLE %I ADD COLUMN IF NOT EXISTS saved UUID[] NOT NULL DEFAULT ''{}''', p || '_users');
     EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I (user_id)', p || '_sessions_user', p || '_sessions');
     EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I (digest)', p || '_users_digest', p || '_users');
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', p || '_users');

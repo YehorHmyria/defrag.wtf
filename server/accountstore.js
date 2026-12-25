@@ -4,7 +4,7 @@
  */
 import crypto from "crypto";
 
-const DEFAULTS = { lang: "en", types: [], stack: [], digest: "off", digest_key: null, consent_at: null };
+const DEFAULTS = { lang: "en", types: [], stack: [], saved: [], digest: "off", digest_key: null, consent_at: null };
 
 export function memoryStore({ now = Date.now, maxUsers = 500 } = {}) {
   const users = new Map(); // id -> user

@@ -35,6 +35,7 @@ export const getMe = () => data(http.get('/me'));
 export const requestCode = (body) => data(http.post('/auth/code', body));
 export const verifyCode = (body) => data(http.post('/auth/verify', body));
 export const saveAccount = (fields) => data(http.put('/account', fields));
+export const getSaved = () => data(http.get('/account/saved'));
 export const signOut = () => data(http.post('/auth/logout'));
 export const deleteAccount = () => data(http.delete('/account'));
 export const getSources = () => data(http.get('/sources'));

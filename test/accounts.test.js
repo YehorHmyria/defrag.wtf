@@ -19,7 +19,7 @@ async function serve(t, options = {}) {
   const store = options.store || memoryStore();
   const app = express();
   app.use("/api", cors());
-  app.use(accountsRouter({ mode: "live", store, site: SITE, sendCode: async (m) => { sent.push(m); }, preview: async (u, kind) => `<p>${kind}</p>`, ...options }));
+  app.use(accountsRouter({ mode: "live", store, site: SITE, sendCode: async (m) => { sent.push(m); }, savedEvents: async (ids) => ids.map((id) => ({ id })), preview: async (u, kind) => `<p>${kind}</p>`, ...options }));
   const server = app.listen(0);
   await new Promise((r) => server.once("listening", r));
   t.after(() => server.close());
@@ -67,7 +67,7 @@ test("accounts: sign in, change topics, sign out, delete", async (t) => {
   assert.equal((await call("POST", "/api/auth/verify", { email: "ann@example.com", code: "nope" })).status, 400);
 
   const { res, cookie } = await signIn("ann@example.com", { lang: "es", stack: ["React"] });
-  assert.deepEqual(res.body, { user: { email: "ann@example.com", lang: "es", types: [], stack: ["react"], digest: "off" }, isNew: true });
+  assert.deepEqual(res.body, { user: { email: "ann@example.com", lang: "es", types: [], stack: ["react"], digest: "off", saved: [] }, isNew: true });
   assert.match(res.headers.get("set-cookie"), new RegExp(`^${COOKIE}=[\\w-]{43}; .*HttpOnly; Secure; SameSite=Lax`));
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.equal(res.headers.get("access-control-allow-origin"), null);
@@ -85,6 +85,20 @@ test("accounts: sign in, change topics, sign out, delete", async (t) => {
   assert.equal((await call("GET", "/api/me", null, { cookie })).body.user, null);
   assert.equal((await call("DELETE", "/api/account", null, { cookie: again.cookie })).status, 200);
   assert.equal((await call("GET", "/api/me", null, { cookie: again.cookie })).body.user, null);
+});
+
+test("accounts: saved news is kept in the account and joined on sign-in", async (t) => {
+  const { call, signIn } = await serve(t);
+  const [a, b, c] = ["a", "b", "c"].map((x) => `${x.repeat(8)}-1111-4111-8111-111111111111`);
+  const first = await signIn("s@example.com", { saved: [a.toUpperCase(), "https://old.example/x", a] });
+  assert.deepEqual(first.res.body.user.saved, [a]);
+  const put = await call("PUT", "/api/account", { saved: [b, a] }, { cookie: first.cookie });
+  assert.deepEqual(put.body.user.saved, [b, a]);
+  assert.deepEqual((await call("GET", "/api/account/saved", null, { cookie: first.cookie })).body, { events: [{ id: b }, { id: a }] });
+  assert.equal((await call("GET", "/api/account/saved")).status, 401);
+  assert.deepEqual((await signIn("s@example.com", { saved: [a, c] })).res.body.user.saved, [b, a, c]);
+  const many = Array.from({ length: 250 }, (_, i) => `${String(i).padStart(8, "0")}-1111-4111-8111-111111111111`);
+  assert.equal((await call("PUT", "/api/account", { saved: many }, { cookie: first.cookie })).body.user.saved.length, 200);
 });
 
 test("accounts: other sites are refused, and codes are limited", async (t) => {
@@ -197,9 +211,9 @@ test("accounts: staging and production use their own closed tables", async () =>
   assert.deepEqual(seen, ["defrag_staging_users", "defrag_staging_sessions"]);
 });
 
-test("client: Radar needs a stack, /account is a page, the server's answers are translated", () => {
-  assert.equal(tabsFor(false).some((x) => x.id === "radar"), false);
-  assert.equal(tabsFor(true).some((x) => x.id === "radar"), true);
+test("client: Radar and Saved are for readers with an account, /account is a page, the server's answers are translated", () => {
+  const hidden = tabsFor(true).filter((x) => !tabsFor(false).includes(x)).map((x) => x.id);
+  assert.deepEqual(hidden, ["radar", "saved"]);
   assert.deepEqual(parseRoute("/account"), { name: "account" });
   const code = fs.readFileSync(new URL("../server/accounts.js", import.meta.url), "utf8");
   const answers = [...code.matchAll(/error: "([^"]+)"/g)].map((m) => m[1]).filter((x) => x !== "Forbidden");

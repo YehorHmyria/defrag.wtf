@@ -1,6 +1,6 @@
 /**
- * Accounts: sign-in with a six-digit code sent by email (no passwords), the reader's topics and the newsletter
- * choice. The browser holds a random token in an HttpOnly cookie; the database only knows its hash.
+ * Accounts: sign-in with a six-digit code sent by email (no passwords), the reader's topics, saved news and the
+ * newsletter choice. The browser holds a random token in an HttpOnly cookie; the database only knows its hash.
  */
 import crypto from "crypto";
 import express from "express";
@@ -12,6 +12,8 @@ const SESSION_MS = 90 * 86_400_000;
 const CODE_MS = 10 * 60_000;
 const CODE_TRIES = 5;
 const LANGUAGES = ["en", "uk", "es"];
+const MAX_SAVED = 200;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const DIGESTS = ["off", "daily", "weekly"];
 
 const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
@@ -29,6 +31,7 @@ export function cleanSettings(body = {}) {
   if (DIGESTS.includes(body.digest)) out.digest = body.digest;
   if (Array.isArray(body.types)) out.types = EVENT_TYPES.filter((t) => t !== "OTHER" && body.types.includes(t));
   if (Array.isArray(body.stack)) out.stack = cleanList(body.stack, 60);
+  if (Array.isArray(body.saved)) out.saved = [...new Set(body.saved.map((x) => String(x).toLowerCase()).filter((x) => UUID.test(x)))].slice(0, MAX_SAVED);
   return out;
 }
 
@@ -54,7 +57,7 @@ export function createCodes({ now = Date.now, random = () => String(crypto.rando
   };
 }
 
-const publicUser = ({ email, lang, types, stack, digest }) => ({ email, lang, types, stack, digest });
+const publicUser = ({ email, lang, types, stack, digest, saved }) => ({ email, lang, types, stack, digest, saved: saved || [] });
 
 const readCookie = (req) => {
   const m = String(req.headers.cookie || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]{43})(?:;|$)`));
@@ -65,7 +68,7 @@ const readCookie = (req) => {
  * mode: "live" | "demo" | null (accounts are off). In the demo (staging without a mail key) the code comes
  * back in the answer instead of an email, and everything is kept in memory.
  */
-export function accountsRouter({ mode, store, sendCode, preview, site, maxCodesPerDay = 40, now = Date.now }) {
+export function accountsRouter({ mode, store, sendCode, preview, savedEvents, site, maxCodesPerDay = 40, now = Date.now }) {
   const router = express.Router();
   if (!mode) {
     router.get("/api/me", (req, res) => res.set("Cache-Control", "no-store").json({ accounts: false, user: null }));
@@ -79,7 +82,7 @@ export function accountsRouter({ mode, store, sendCode, preview, site, maxCodesP
   const checks = createRateLimit({ max: 30, windowMs: 3_600_000, now });
   const writes = createRateLimit({ max: 120, windowMs: 600_000, now });
 
-  const json = express.json({ limit: "8kb" });
+  const json = express.json({ limit: "16kb" });
   const setCookie = (res, token, maxAge) => res.cookie(COOKIE, token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge });
   const session = async (req) => {
     const token = readCookie(req);
@@ -133,9 +136,11 @@ export function accountsRouter({ mode, store, sendCode, preview, site, maxCodesP
     if (!checks.hit(clientKey(req))) return res.status(429).json({ error: "Too many attempts. Try again later." });
     const email = cleanEmail(req.body?.email);
     if (!email || !codes.check(email, req.body.code)) return res.status(400).json({ error: "Wrong or expired code." });
-    // a new account starts with the language and the stack the visitor already had in this browser
-    const { lang = "en", stack = [] } = cleanSettings(req.body);
-    const { user, isNew } = await store.findOrCreate(email, { lang, stack });
+    // a new account starts with the language and the stack of this browser; saved news is added to a known one too
+    const { lang = "en", stack = [], saved = [] } = cleanSettings(req.body);
+    let { user, isNew } = await store.findOrCreate(email, { lang, stack, saved });
+    const added = saved.filter((id) => !(user.saved || []).includes(id));
+    if (added.length) user = (await store.update(user.id, { saved: [...(user.saved || []), ...added].slice(0, MAX_SAVED) })) || user;
     const token = crypto.randomBytes(32).toString("base64url");
     await store.addSession(sha256(token), user.id, now() + SESSION_MS);
     setCookie(res, token, SESSION_MS);
@@ -161,6 +166,10 @@ export function accountsRouter({ mode, store, sendCode, preview, site, maxCodesP
     await store.remove(user.id);
     setCookie(res, "", 0);
     res.json({ ok: true });
+  }));
+
+  router.get("/api/account/saved", signedIn(async (req, res, user) => {
+    res.json({ events: user.saved?.length ? await savedEvents(user.saved) : [] });
   }));
 
   router.get("/api/account/preview", signedIn(async (req, res, user) => {

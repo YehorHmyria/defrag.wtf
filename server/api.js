@@ -424,6 +424,12 @@ export async function loadEdition(requestedDate, stack = []) {
   return { ...edition, tip, ...neighbours(date) };
 }
 
+/** Events by id, in the order of the ids (a reader's saved news). */
+export async function loadEventsByIds(ids) {
+  const found = new Map(groupEvents(await fetchByEvents(ids)).map((e) => [e.id, e]));
+  return ids.map((id) => found.get(id)).filter(Boolean);
+}
+
 /** Events for a newsletter issue: the current edition's day, or the seven editions up to it. */
 export async function loadIssueEvents(kind, stack = []) {
   const dates = [resolveEditionDate()];

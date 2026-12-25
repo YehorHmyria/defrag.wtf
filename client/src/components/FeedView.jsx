@@ -23,12 +23,12 @@ const Seg = ({ value, onChange, options }) => (
 
 const TYPES = ['SECURITY', 'RELEASE', 'OUTAGE', 'DEPRECATION', 'ACQUISITION', 'RESEARCH'];
 
-const FeedView = ({ stack, hasStack, lang, saved, onSave, entity, setEntity }) => {
+const FeedView = ({ stack, member, lang, saved, onSave, entity, setEntity }) => {
   // filters are kept for the session, so they survive switching tabs and reloading
   const [type, setType] = useSessionState('defrag_feed_type', 'signal');
   const [days, setDays] = useSessionState('defrag_feed_days', 2);
   const [keptSort, setSort] = useSessionState('defrag_feed_sort', stack.length ? 'relevance' : 'impact');
-  const sort = keptSort === 'relevance' && !hasStack ? 'impact' : keptSort;
+  const sort = keptSort === 'relevance' && !member ? 'impact' : keptSort;
   const withTrack = (filter, set) => (value) => { set(value); track('feed_filter_changed', { filter, value }); };
   const [eventType, setEventType] = useSessionState('defrag_feed_event_type', null);
   const [tag, setTag] = useSessionState('defrag_feed_tag', null);
@@ -83,7 +83,7 @@ const FeedView = ({ stack, hasStack, lang, saved, onSave, entity, setEntity }) =
             <option value="impact">{tr('Impact')}</option>
             <option value="recent">{tr('Newest')}</option>
             <option value="coverage">{tr('Most covered')}</option>
-            {hasStack && <option value="relevance">{tr('My stack')}</option>}
+            {member && <option value="relevance">{tr('My stack')}</option>}
           </select>
         </label>
       </div>

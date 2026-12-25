@@ -14,9 +14,9 @@ const DENSITY = {
 };
 
 /** Section links; the active one is underlined along the bottom edge of the bar. */
-const NavLinks = ({ lang, tab, hasStack, setTab, savedCount, radarCount, className }) => (
+const NavLinks = ({ lang, tab, member, setTab, savedCount, radarCount, className }) => (
   <nav className={className} aria-label={tr('Sections')}>
-    {tabsFor(hasStack).map((t) => {
+    {tabsFor(member).map((t) => {
       const count = t.id === 'saved' ? savedCount : t.id === 'radar' ? radarCount : 0;
       const on = tab === t.id;
       return (
@@ -52,7 +52,7 @@ const LangSelect = ({ lang, setLang }) => (
  * Regular top bar: logo, section links, then search and settings on the right.
  * Below the lg breakpoint the section links are in BottomNav.
  */
-const Header = ({ tab, setTab, onHome, onOpenSearch, onOpenStack, stackCount, lang, setLang, savedCount, radarCount, festive, hasStack, account }) => (
+const Header = ({ tab, setTab, onHome, onOpenSearch, onOpenStack, stackCount, lang, setLang, savedCount, radarCount, festive, member, account }) => (
   <header className="sticky top-0 z-40 border-b border-base-border bg-primary/95 backdrop-blur">
     <div className="container mx-auto flex h-14 max-w-6xl items-stretch gap-3 px-4">
       <button onClick={onHome} className="flex shrink-0 items-center gap-1.5 pr-1 sm:gap-2 sm:pr-2" aria-label={tr('Defrag home')}>
@@ -60,7 +60,7 @@ const Header = ({ tab, setTab, onHome, onOpenSearch, onOpenStack, stackCount, la
         <span className="font-heading text-[20px] font-semibold leading-none tracking-tight text-hot sm:text-[22px]">defrag</span>
       </button>
 
-      <NavLinks lang={lang} hasStack={hasStack} tab={tab} setTab={setTab} savedCount={savedCount} radarCount={radarCount} className="hidden items-stretch lg:flex" />
+      <NavLinks lang={lang} member={member} tab={tab} setTab={setTab} savedCount={savedCount} radarCount={radarCount} className="hidden items-stretch lg:flex" />
 
       <div className="ml-auto flex items-center gap-1.5 text-xs sm:gap-2">
         <button
@@ -72,7 +72,7 @@ const Header = ({ tab, setTab, onHome, onOpenSearch, onOpenStack, stackCount, la
           <Search size={13} />
           <span className="hidden text-[11px] uppercase sm:inline lg:hidden" style={{ letterSpacing: '0.14em' }}>{tr('Search')}</span>
         </button>
-        {hasStack && <button onClick={onOpenStack} className={`chip whitespace-nowrap ${stackCount ? 'chip-on' : ''}`} title={tr('Your stack: filter news by the technologies you use')} aria-label={tr('My stack')}>
+        {member && <button onClick={onOpenStack} className={`chip whitespace-nowrap ${stackCount ? 'chip-on' : ''}`} title={tr('Your stack: filter news by the technologies you use')} aria-label={tr('My stack')}>
           <Layers size={12} /> <span className="hidden xl:inline">{tr('stack')}</span><span className="hidden sm:inline lg:hidden">{tr('My stack')}</span>{stackCount ? <span className="hidden sm:inline lg:hidden xl:inline">{` · ${stackCount}`}</span> : null}
         </button>}
         {account.mode && (

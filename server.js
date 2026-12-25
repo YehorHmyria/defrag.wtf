@@ -5,7 +5,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { config } from "./server/config.js";
-import { router, loadEvent, loadEntity, loadEntitySlugs, loadRelated, loadTopEvents, loadRecentEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, loadIssueEvents, editionDates, warmArchiveMap } from "./server/api.js";
+import { router, loadEvent, loadEntity, loadEntitySlugs, loadRelated, loadTopEvents, loadRecentEvents, loadTopEntities, loadPicks, sitemapData, loadEdition, loadIssueEvents, loadEventsByIds, editionDates, warmArchiveMap } from "./server/api.js";
 import { runDefragProcess } from "./server/pipeline.js";
 import { withMeta, describe } from "./server/meta.js";
 import { slugify } from "./server/slug.js";
@@ -64,6 +64,7 @@ app.use(accountsRouter({
   mode: accountsMode,
   store: accounts,
   site: SITE,
+  savedEvents: loadEventsByIds,
   sendCode: ({ email, code, lang }) => sendMail({ to: email, ...renderCode(code, lang) }),
   preview: async (user, kind) => {
     const mail = renderDigest(await loadIssueEvents(kind, user.stack), user, { kind, key: `${kind[0]}-${currentEditionDate()}`, site: SITE });
@@ -362,7 +363,7 @@ app.get("/privacy", page(async () => ({
   url: `${SITE}/privacy`,
   body: textBody("Privacy", [
     "Defrag counts visits with EU-hosted usage analytics. It shows no ads.",
-    "An account is optional. It keeps your email, topics and newsletter choice, and uses one sign-in cookie. You can delete it at any time.",
+    "An account is optional. It keeps your email, topics, saved news and newsletter choice, and uses one sign-in cookie. You can delete it at any time.",
     "You can switch the analytics off on this page; the choice is kept in your browser.",
   ]),
 })));

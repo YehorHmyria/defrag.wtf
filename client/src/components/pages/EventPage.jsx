@@ -75,9 +75,9 @@ const EventPage = ({ id, lang, saved, onSave }) => {
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <a href={first.url} target="_blank" rel="noopener noreferrer" className="btn-ink">{tr('Read at {source}', { source: first.source_name })} <ExternalLink size={12} /></a>
-          <button onClick={() => onSave(ev)} className="btn-ink" aria-pressed={isSaved}>
+          {onSave && <button onClick={() => onSave(ev)} className="btn-ink" aria-pressed={isSaved}>
             {isSaved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />}{isSaved ? tr('Saved') : tr('Save')}
-          </button>
+          </button>}
           <ShareButton title={title} />
         </div>
 

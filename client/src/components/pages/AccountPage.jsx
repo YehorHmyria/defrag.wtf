@@ -16,7 +16,8 @@ const field = 'min-w-0 flex-1 border border-base-border bg-secondary px-3 py-2 t
 /** The server answers in English; its phrases are in the dictionary. */
 const messageOf = (err) => tr(err.response?.data?.error || 'Something went wrong. Try again in a minute.');
 
-const SignIn = ({ lang, account, localStack }) => {
+/** `local`: the stack and saved news this browser already had; they move into the account. */
+const SignIn = ({ lang, account, local, onMoved }) => {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(null); // { demoCode? }
@@ -35,8 +36,9 @@ const SignIn = ({ lang, account, localStack }) => {
   const enter = (e) => {
     e.preventDefault();
     run(async () => {
-      const { user, isNew } = await verifyCode({ email, code, lang, stack: localStack });
+      const { user, isNew } = await verifyCode({ email, code, lang, ...local });
       track(isNew ? 'account_created' : 'signed_in');
+      onMoved(user.saved);
       account.setUser(user);
     });
   };
@@ -130,7 +132,7 @@ const Cabinet = ({ account, setStack }) => {
           <button className="text-xs text-hot hover:underline" onClick={() => setConfirming(true)}>{tr('Delete account')}</button>
         ) : (
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span>{tr('Delete your email, topics and newsletter for good?')}</span>
+            <span>{tr('Delete your email, topics, saved news and newsletter for good?')}</span>
             <button className="chip" onClick={attempt(account.remove)}>{tr('Yes, delete')}</button>
             <button className="chip" onClick={() => setConfirming(false)}>{tr('Cancel')}</button>
           </div>
@@ -141,7 +143,7 @@ const Cabinet = ({ account, setStack }) => {
 };
 
 /** /account: sign in with a code from an email; then topics and the newsletter. */
-const AccountPage = ({ lang, account, localStack, setStack }) => {
+const AccountPage = ({ lang, account, local, onMoved, setStack }) => {
   usePageTitle(`${tr('Your account')} | Defrag`);
   const { mode, user, ready } = account;
   return (
@@ -152,7 +154,7 @@ const AccountPage = ({ lang, account, localStack, setStack }) => {
         {!user && <p className="mt-3 max-w-xl text-sm text-muted">{tr('Choose the companies and technologies you care about: their news comes first on the site, and by email every morning or once a week.')}</p>}
       </header>
       {user ? <Cabinet account={account} setStack={setStack} />
-        : mode ? <SignIn lang={lang} account={account} localStack={localStack} />
+        : mode ? <SignIn lang={lang} account={account} local={local} onMoved={onMoved} />
         : ready ? <p className="border border-dashed border-base-border py-16 text-center text-sm text-muted">{tr('Accounts are not available right now.')}</p>
         : <LoadingState rows={1} />}
     </div>

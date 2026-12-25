@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ExternalLink, ChevronDown, Bookmark, BookmarkCheck, ShieldAlert } from 'lucide-react';
+import { CircleHelp, ExternalLink, ChevronDown, Bookmark, BookmarkCheck, ShieldAlert } from 'lucide-react';
 import ImpactMeter from './ImpactMeter';
 import Link from './Link';
 import CredibilityBadge from './CredibilityBadge';
@@ -41,7 +41,8 @@ const EventCard = ({ event, lang = 'en', isHero = false, isSaved, onSave, onTag 
 
       <div className="min-w-0 flex-1">
         {/* meta row */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted mb-2">
+        <div className="mb-2 flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted">
           <span className="sm:hidden font-heading text-xl text-accent leading-none">{event.max_impact}</span>
           {event.event_type && (
             <span className={`chip ${hot ? 'border-hot/60 text-hot' : ''}`}>
@@ -57,6 +58,14 @@ const EventCard = ({ event, lang = 'en', isHero = false, isSaved, onSave, onTag 
             <a key={c} className="chip border-hot/60 text-hot" href={`https://nvd.nist.gov/vuln/detail/${c}`} target="_blank" rel="noopener noreferrer">{c}</a>
           ))}
         </div>
+        {event.score_breakdown && (
+          <button onClick={() => setWhy(!why)} className={`-mr-3 -mt-3 flex h-10 w-10 shrink-0 items-center justify-center hover:text-accent ${why ? 'text-accent' : 'text-muted'}`}
+            aria-expanded={why} aria-label={tr('why this score?')} title={tr('why this score?')}>
+            <CircleHelp size={16} />
+          </button>
+        )}
+        </div>
+        {why && event.score_breakdown && <div className="mb-4"><Breakdown b={event.score_breakdown} /></div>}
 
         {/* title */}
         <h3 className={`font-heading leading-[1.1] text-main mb-3 ${isHero ? 'text-4xl md:text-5xl' : 'text-2xl'}`}>
@@ -83,8 +92,6 @@ const EventCard = ({ event, lang = 'en', isHero = false, isSaved, onSave, onTag 
             ))}
           </div>
         )}
-
-        {why && event.score_breakdown && <Breakdown b={event.score_breakdown} />}
 
         {/* coverage timeline */}
         {open && (
@@ -113,14 +120,11 @@ const EventCard = ({ event, lang = 'en', isHero = false, isSaved, onSave, onTag 
               <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
               {multi ? `${plural(event.article_count, 'source')} · ${tr('timeline')}` : first.source_name}
             </button>
-            {event.score_breakdown && (
-              <button onClick={() => setWhy(!why)} className="hover:text-accent" aria-expanded={why}>{tr('why this score?')}</button>
-            )}
           </div>
           <div className="flex items-center gap-3">
-            <button onClick={() => onSave?.(event)} className={`flex items-center gap-1 ${isSaved ? 'text-accent' : 'text-muted hover:text-accent'}`} aria-pressed={isSaved}>
+            {onSave && <button onClick={() => onSave(event)} className={`flex items-center gap-1 ${isSaved ? 'text-accent' : 'text-muted hover:text-accent'}`} aria-pressed={isSaved}>
               {isSaved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}{isSaved ? tr('saved') : tr('save')}
-            </button>
+            </button>}
             <a href={first.url} target="_blank" rel="noopener noreferrer" className="text-muted hover:text-accent" aria-label={tr('Open source')}><ExternalLink size={14} /></a>
           </div>
         </div>

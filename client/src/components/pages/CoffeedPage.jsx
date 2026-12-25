@@ -75,9 +75,9 @@ const Story = ({ e, n, lang, big, isSaved, onSave, onRead }) => {
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
           <Link to={eventPath(e)} className="flex items-center gap-1 text-main hover:text-accent">{tr('Full story')}{' '}<ArrowRight size={12} /></Link>
           <a href={first.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-muted hover:text-accent">{first.source_name} <ExternalLink size={11} /></a>
-          <button onClick={() => onSave(e)} className={`flex items-center gap-1 ${isSaved ? 'text-accent' : 'text-muted hover:text-accent'}`} aria-pressed={isSaved}>
+          {onSave && <button onClick={() => onSave(e)} className={`flex items-center gap-1 ${isSaved ? 'text-accent' : 'text-muted hover:text-accent'}`} aria-pressed={isSaved}>
             {isSaved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />}{isSaved ? tr('saved') : tr('save')}
-          </button>
+          </button>}
         </div>
       </div>
       <span ref={end} className="absolute bottom-6 left-0 h-px w-px" aria-hidden="true" />

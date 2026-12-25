@@ -6,7 +6,7 @@ import RadarView from './components/RadarView';
 import GraphView from './components/GraphView';
 import TrendsView from './components/TrendsView';
 import AskView from './components/AskView';
-import EventCard from './components/EventCard';
+import SavedView from './components/SavedView';
 import StackDrawer from './components/StackDrawer';
 import SearchModal from './components/SearchModal';
 import Hero from './components/Hero';
@@ -32,12 +32,12 @@ import { useLocalStorage, useSessionState, useAsync } from './lib/hooks';
 import { getAlerts, getStats } from './lib/api';
 import { ASK_ENABLED } from './components/nav';
 import { normalizeSaved } from './lib/format';
-import { setLanguage, tr } from './lib/i18n';
+import { setLanguage } from './lib/i18n';
 
 // Bottom-right force-defrag button: switched off, code kept.
 const SHOW_FLOATING_TOOLS = false;
 
-const NO_STACK = [];
+const NOTHING = [];
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -59,8 +59,8 @@ function App() {
   // The stack belongs to an account. A server without accounts keeps it in the browser, as before.
   const account = useAccount();
   const [localStack, setLocalStack] = useLocalStorage('defrag_stack', []);
-  const hasStack = account.mode === false || Boolean(account.user);
-  const stack = account.user?.stack || (account.mode === false ? localStack : NO_STACK);
+  const member = account.mode === false || Boolean(account.user);
+  const stack = account.user?.stack || (account.mode === false ? localStack : NOTHING);
   const setStack = (next) => {
     if (account.user) account.save({ stack: next });
     else setLocalStack(next);
@@ -71,8 +71,9 @@ function App() {
   const lang = langOfPath(window.location.pathname) || keptLang;
   setLanguage(lang); // before the children render
   useEffect(() => { setLang(lang); document.documentElement.lang = lang; }, [lang, setLang]);
-  const [savedRaw, setSaved] = useLocalStorage('defrag_saved_items', []);
-  const saved = savedRaw.map(normalizeSaved);
+  // saved news: ids in the account, or whole events in the browser when the server has no accounts
+  const [localSaved, setLocalSaved] = useLocalStorage('defrag_saved_items', []);
+  const saved = account.user ? (account.user.saved || NOTHING).map((id) => ({ id })) : account.mode === false ? localSaved.map(normalizeSaved) : NOTHING;
 
   const [isSearchOpen, setSearchOpen] = useState(false);
   const [isStackOpen, setStackOpen] = useState(false);
@@ -99,13 +100,14 @@ function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const toggleSave = useCallback((event) => {
-    track('save_toggled', { event_id: event.id, saved: !saved.some((s) => s.id === event.id) });
-    setSaved((prev) => {
-      const list = prev.map(normalizeSaved);
-      return list.some((s) => s.id === event.id) ? list.filter((s) => s.id !== event.id) : [event, ...list];
-    });
-  }, [setSaved, saved]);
+  const toggleSaved = (event) => {
+    const had = saved.some((s) => s.id === event.id);
+    track('save_toggled', { event_id: event.id, saved: !had });
+    const next = (list, item) => (had ? list.filter((s) => (s.id ?? s) !== event.id) : [item, ...list]);
+    if (account.user) account.save({ saved: next(account.user.saved || NOTHING, event.id).slice(0, 200) });
+    else setLocalSaved((list) => next(list.map(normalizeSaved), event));
+  };
+  const toggleSave = member ? toggleSaved : null; // null: cards leave out the button
 
   /** Header links: home tabs switch in place (leaving a page first); "directory" is a page. */
   // New Year decorations: only in season, and the visitor can turn them off
@@ -127,7 +129,7 @@ function App() {
     setTab(id);
     if (onPage) navigate(id === 'feed' ? '/' : `/#${id}`);
   };
-  const openStack = hasStack ? () => setStackOpen(true) : null; // null: pages leave out their stack parts
+  const openStack = member ? () => setStackOpen(true) : null; // null: pages leave out their stack parts
   const goHome = () => {
     goTab('feed');
     setShowHero(true);
@@ -151,7 +153,7 @@ function App() {
       {splash && <Splash onDone={endSplash} />}
       <Header
           tab={activeTab} setTab={goTab} onHome={goHome} lang={lang} setLang={switchLang}
-          onOpenSearch={() => setSearchOpen(true)} onOpenStack={openStack} hasStack={hasStack} account={account}
+          onOpenSearch={() => setSearchOpen(true)} onOpenStack={openStack} member={member} account={account}
           stackCount={stack.length} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} festive={festive}
       />
       {festive?.on && <Garland />}
@@ -171,7 +173,8 @@ function App() {
           )}
           {route.name === 'directory' && <DirectoryPage />}
           {route.name === 'privacy' && <PrivacyPage />}
-          {route.name === 'account' && <AccountPage lang={lang} account={account} localStack={localStack} setStack={setStack} />}
+          {route.name === 'account' && <AccountPage lang={lang} account={account} local={{ stack: localStack, saved: localSaved.map((e) => normalizeSaved(e).id) }}
+            onMoved={(ids) => setLocalSaved((list) => list.filter((e) => !ids.includes(normalizeSaved(e).id)))} setStack={setStack} />}
           {route.name === 'support' && <SupportPage lang={lang} />}
           {route.name === 'markets' && <MarketsPage lang={lang} />}
           {route.name === 'picks' && <PicksPage lang={lang} stack={stack} onOpenStack={openStack} />}
@@ -181,31 +184,25 @@ function App() {
           {!onPage && tab === 'feed' && (
             <>
               <StatsStrip stats={statsQ.data} />
-              <FeedView stack={stack} hasStack={hasStack} lang={lang} saved={saved} onSave={toggleSave} entity={entity} setEntity={setEntity} />
+              <FeedView stack={stack} member={member} lang={lang} saved={saved} onSave={toggleSave} entity={entity} setEntity={setEntity} />
             </>
           )}
           {!onPage && tab === 'radar' && (
-            <RadarView radar={radar} stack={stack} lang={lang} saved={saved} onSave={toggleSave} onOpenStack={openStack || (() => navigate('/account'))} signedOut={!hasStack} />
+            <RadarView radar={radar} stack={stack} lang={lang} saved={saved} onSave={toggleSave} onOpenStack={openStack || (() => navigate('/account'))} signedOut={!member} />
           )}
           {!onPage && tab === 'graph' && <GraphView lang={lang} saved={saved} onSave={toggleSave} onOpenEntity={openEntity} />}
           {!onPage && tab === 'trends' && <TrendsView />}
           {!onPage && ASK_ENABLED && tab === 'ask' && <AskView />}
           {!onPage && tab === 'saved' && (
-            saved.length === 0 ? (
-              <div className="text-center py-24 text-muted border border-dashed border-base-border">{tr('Nothing saved yet. Use “save” on any event.')}</div>
-            ) : (
-              <div className="space-y-4">
-                {saved.map((e) => <EventCard key={e.id} event={e} lang={lang} isSaved onSave={toggleSave} />)}
-              </div>
-            )
+            <SavedView member={member} local={!account.user} saved={saved} lang={lang} onSave={toggleSave} onSignIn={() => navigate('/account')} />
           )}
         </main>
       </div>
       <Footer accounts={Boolean(account.mode)} festive={festive} lang={lang} onReplayIntro={() => { window.scrollTo(0, 0); setSplash(true); }} />
-      <BottomNav hasStack={hasStack} tab={activeTab} setTab={goTab} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} festive={festive} />
+      <BottomNav member={member} tab={activeTab} setTab={goTab} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} festive={festive} />
 
       <SearchModal lang={lang} isOpen={isSearchOpen} onClose={() => setSearchOpen(false)} />
-      <StackDrawer synced={Boolean(account.user)} isOpen={isStackOpen && hasStack} onClose={() => setStackOpen(false)} stack={stack} setStack={setStack} />
+      <StackDrawer synced={Boolean(account.user)} isOpen={isStackOpen && member} onClose={() => setStackOpen(false)} stack={stack} setStack={setStack} />
       {SHOW_FLOATING_TOOLS && (
         <DefragButton onDefragComplete={() => window.location.reload()} />
       )}

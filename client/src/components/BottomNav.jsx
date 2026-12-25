@@ -16,8 +16,8 @@ const Count = ({ n, className = '' }) => (n > 0
   : null);
 
 /** Phone and tablet navigation: four main sections and "More", which opens a sheet with the others. */
-const BottomNav = ({ tab, setTab, savedCount, radarCount, festive, hasStack }) => {
-  const tabs = tabsFor(hasStack);
+const BottomNav = ({ tab, setTab, savedCount, radarCount, festive, member }) => {
+  const tabs = tabsFor(member);
   const main = tabs.filter((t) => t.main);
   const more = tabs.filter((t) => !t.main);
   const [open, setOpen] = useState(false);

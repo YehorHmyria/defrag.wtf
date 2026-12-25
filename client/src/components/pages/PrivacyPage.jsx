@@ -60,12 +60,12 @@ const PrivacyPage = () => {
       </Block>}
 
       <Block title={tr('Your account and newsletter')}>
-        <p>{tr('An account is optional. We keep your email, language, topics, newsletter choice and the time you switched the newsletter on, in our database at Supabase. Emails are sent by Resend, which gets your address and the text of the email. We never see a password: you sign in with a code.')}</p>
+        <p>{tr('An account is optional. We keep your email, language, topics, saved news, newsletter choice and the time you switched the newsletter on, in our database at Supabase. Emails are sent by Resend, which gets your address and the text of the email. We never see a password: you sign in with a code.')}</p>
         <p>{tr('Every newsletter has an unsubscribe link. “Delete account” on the account page erases all of it at once.')}</p>
       </Block>
 
       <Block title={tr('What stays in your browser')}>
-        <p>{tr('Defrag keeps your theme, language, decorations switch, saved events and your analytics choice in your browser\'s local storage, and the state of open pages (filters, the map view, the last answer) in session storage. The pages you opened are also kept for reading offline, for up to 7 days. None of it is sent to us. Clearing your browser data removes it. PostHog stores nothing on your device; the only cookie we set keeps you signed in, if you have an account.')}</p>
+        <p>{tr('Defrag keeps your theme, language, decorations switch and your analytics choice in your browser\'s local storage, and the state of open pages (filters, the map view, the last answer) in session storage. The pages you opened are also kept for reading offline, for up to 7 days. None of it is sent to us. Clearing your browser data removes it. PostHog stores nothing on your device; the only cookie we set keeps you signed in, if you have an account.')}</p>
       </Block>
 
       <Block title={tr('What we don\'t do')}>
