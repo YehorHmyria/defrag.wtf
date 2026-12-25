@@ -13,6 +13,8 @@ import Hero from './components/Hero';
 import Splash from './components/Splash';
 import DefragButton from './components/DefragButton';
 import BottomNav from './components/BottomNav';
+import { Snow, Garland } from './components/Festive';
+import { isFestiveSeason } from './lib/festive';
 import EventPage from './components/pages/EventPage';
 import CompanyPage from './components/pages/CompanyPage';
 import DirectoryPage from './components/pages/DirectoryPage';
@@ -87,6 +89,13 @@ function App() {
   }, [setSaved, saved]);
 
   /** Header links: home tabs switch in place (leaving a page first); "directory" is a page. */
+  // New Year decorations: only in season, and the visitor can turn them off
+  const [festiveOn, setFestiveOn] = useLocalStorage('defrag_festive', true);
+  const [inSeason] = useState(() => isFestiveSeason());
+  const festive = inSeason
+    ? { on: festiveOn, onToggle: () => { setFestiveOn(!festiveOn); track('festive_toggled', { on: !festiveOn }); } }
+    : null;
+
   const switchLang = (l) => {
     setLang(l);
     track('lang_switched', { lang: l });
@@ -114,12 +123,14 @@ function App() {
 
   return (
     <div className="min-h-screen pb-[calc(3.5rem+env(safe-area-inset-bottom))] font-mono lg:pb-0 selection:bg-accent selection:text-black">
+      {festive?.on && <Snow />}
       {splash && <Splash onDone={endSplash} />}
       <Header
           tab={activeTab} setTab={goTab} lang={lang} setLang={switchLang}
           onOpenSearch={() => setSearchOpen(true)} onOpenStack={() => setStackOpen(true)}
-          stackCount={stack.length} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0}
+          stackCount={stack.length} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} festive={festive}
       />
+      {festive?.on && <Garland />}
 
       {!onPage && tab === 'feed' && showHero && (
         <Hero
@@ -164,8 +175,8 @@ function App() {
           )}
         </main>
       </div>
-      <Footer onReplayIntro={() => { window.scrollTo(0, 0); setSplash(true); }} />
-      <BottomNav tab={activeTab} setTab={goTab} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} />
+      <Footer festive={festive} lang={lang} onReplayIntro={() => { window.scrollTo(0, 0); setSplash(true); }} />
+      <BottomNav tab={activeTab} setTab={goTab} savedCount={saved.length} radarCount={radar.data?.alerts?.length || 0} festive={festive} />
 
       <SearchModal isOpen={isSearchOpen} onClose={() => setSearchOpen(false)} />
       <StackDrawer isOpen={isStackOpen} onClose={() => setStackOpen(false)} stack={stack} setStack={setStack} />
