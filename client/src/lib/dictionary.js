@@ -13,6 +13,8 @@ export const DICT = {
   'Markets': ['Ринки', 'Mercados'],
   'Privacy': ['Приватність', 'Privacidad'],
   'Support': ['Підтримати', 'Apoyar'],
+  'Say thanks': ['Подякувати', 'Dar las gracias'],
+  'Enjoyed this issue?': ['Сподобався випуск?', '¿Te ha gustado esta edición?'],
   'More': ['Ще', 'Más'],
   'Intro': ['Заставка', 'Intro'],
   'Sections': ['Розділи', 'Secciones'],

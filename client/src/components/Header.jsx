@@ -4,6 +4,7 @@ import ThemeToggle from './ThemeToggle';
 import { SantaHat, FestiveToggle } from './Festive';
 import { TABS, hrefOf, onTabClick } from './nav';
 import { LANGS, tr } from '../lib/i18n';
+import SupportLink from './SupportLink';
 
 // Ukrainian and Spanish names are longer: smaller letters keep ten sections and the tools in one row from 1024 px
 const DENSITY = {
@@ -76,6 +77,7 @@ const Header = ({ tab, setTab, onHome, onOpenSearch, onOpenStack, stackCount, la
         </button>
         <LangSelect lang={lang} setLang={setLang} />
         <ThemeToggle />
+        <span className="hidden lg:block"><SupportLink place="header" iconOnly className="chip" /></span>
         {festive && <span className="hidden xl:block"><FestiveToggle {...festive} label={false} className={`chip ${festive.on ? 'chip-on' : ''}`} /></span>}
       </div>
     </div>
