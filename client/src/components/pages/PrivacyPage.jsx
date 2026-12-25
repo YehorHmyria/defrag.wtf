@@ -66,7 +66,7 @@ const PrivacyPage = () => {
 
       <Block title="What stays in your browser">
         <p>
-          Defrag keeps your theme, language, stack, saved events and your analytics choice in your browser's local storage, and
+          Defrag keeps your theme, language, decorations switch, stack, saved events and your analytics choice in your browser's local storage, and
           the state of open pages (filters, the map view, the last answer) in session storage. The pages you opened are also kept
           for reading offline, for up to 7 days. None of it is sent to us. Clearing
           your browser data removes it. We don't set cookies, and PostHog stores nothing on your device.

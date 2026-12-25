@@ -1,6 +1,7 @@
 import { Search, Layers } from 'lucide-react';
 import LogoMark from './LogoMark';
 import ThemeToggle from './ThemeToggle';
+import { SantaHat, FestiveToggle } from './Festive';
 import { TABS, hrefOf, onTabClick } from './nav';
 
 /** Section links; the active one is underlined along the bottom edge of the bar. */
@@ -32,11 +33,11 @@ const NavLinks = ({ tab, setTab, savedCount, radarCount, className }) => (
  * Regular top bar: logo, section links, then search and settings on the right.
  * Below the lg breakpoint the section links are in BottomNav.
  */
-const Header = ({ tab, setTab, onOpenSearch, onOpenStack, stackCount, lang, setLang, savedCount, radarCount }) => (
+const Header = ({ tab, setTab, onOpenSearch, onOpenStack, stackCount, lang, setLang, savedCount, radarCount, festive }) => (
   <header className="sticky top-0 z-40 border-b border-base-border bg-primary/95 backdrop-blur">
     <div className="container mx-auto flex h-14 max-w-6xl items-stretch gap-3 px-4">
       <button onClick={() => setTab('feed')} className="flex shrink-0 items-center gap-1.5 pr-1 sm:gap-2 sm:pr-2" aria-label="Defrag home">
-        <LogoMark className="h-7 w-7" />
+        <span className="relative"><LogoMark className="h-7 w-7" />{festive?.on && <SantaHat />}</span>
         <span className="font-heading text-[20px] font-semibold leading-none tracking-tight text-hot sm:text-[22px]">defrag</span>
       </button>
 
@@ -57,6 +58,7 @@ const Header = ({ tab, setTab, onOpenSearch, onOpenStack, stackCount, lang, setL
         </button>
         <button onClick={() => setLang(lang === 'en' ? 'uk' : 'en')} className="chip whitespace-nowrap" title="Summary language">{lang === 'en' ? 'EN' : 'UA'}</button>
         <ThemeToggle />
+        {festive && <span className="hidden xl:block"><FestiveToggle {...festive} label={false} className={`chip ${festive.on ? 'chip-on' : ''}`} /></span>}
       </div>
     </div>
   </header>

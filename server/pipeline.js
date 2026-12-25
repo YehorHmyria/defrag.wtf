@@ -137,6 +137,10 @@ function ingestBudgetAllows(budget, tokens) {
 }
 
 export async function runDefragProcess() {
+  if (config.staging) {
+    console.log("⏭️  Staging: ingestion is off, the database belongs to production");
+    return null;
+  }
   if (runState.running) {
     console.log("⏭️  Ingestion already running, skipping");
     return null;

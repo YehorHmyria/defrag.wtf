@@ -34,12 +34,9 @@ const inList = (list, ip) => (net.isIP(ip) ? list.check(ip, net.isIPv6(ip) ? "ip
  * The visitor's IP. The site is visitor -> Cloudflare -> Railway -> app, so req.ip is a Cloudflare
  * address shared by many visitors. CF-Connecting-IP is believed only when the request really came
  * from Cloudflare: on the direct *.up.railway.app address anyone could send that header.
- * Railway may add its own internal hops to X-Forwarded-For, so the peer is the last public address in it.
- * Everything left of that address is whatever the visitor sent, and is never used.
  */
 export function clientIp(req) {
-  const hops = String(req.headers?.["x-forwarded-for"] || "").split(",").map(plain).filter((ip) => net.isIP(ip));
-  const peer = hops.reverse().find((ip) => !isPrivateAddress(ip)) || plain(req.ip);
+  const peer = plain(req.ip);
   const cf = plain(req.headers?.["cf-connecting-ip"]);
   return net.isIP(cf) && inList(CLOUDFLARE, peer) ? cf : peer;
 }

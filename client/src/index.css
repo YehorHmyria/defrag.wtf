@@ -304,6 +304,10 @@ input, textarea { cursor: text; }
   .btn-ink { @apply inline-flex items-center gap-2 bg-[#232323] px-5 py-3 text-[12px] uppercase text-white transition-colors; letter-spacing: 0.34px; border-radius: 12px; --notch: 5px; }
   .btn-ink:hover { background: #3a3835; }
 
+  @keyframes garland { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  .garland-bulb { animation: garland 2.8s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .garland-bulb { animation: none; } }
+
   .scroll-x { overflow-x: auto; scrollbar-width: none; }
   .scroll-x::-webkit-scrollbar { display: none; }
 }

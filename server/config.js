@@ -4,6 +4,12 @@ dotenv.config();
 
 const env = process.env;
 
+/** Railway sets RAILWAY_ENVIRONMENT_NAME itself, so a new environment is a safe copy without any setup. */
+export function isStaging(vars) {
+  if (vars.APP_ENV) return vars.APP_ENV !== "production";
+  return Boolean(vars.RAILWAY_ENVIRONMENT_NAME) && vars.RAILWAY_ENVIRONMENT_NAME !== "production";
+}
+
 export const config = {
   port: env.PORT || 3000,
   supabaseUrl: env.SUPABASE_URL,
@@ -12,6 +18,9 @@ export const config = {
   usingServiceKey: Boolean(env.SUPABASE_SERVICE_KEY),
   groqKey: env.GROQ_API_KEY,
   secret: env.DEFRAG_SECRET,
+  // Any Railway environment that is not "production" (or APP_ENV=staging) is a test copy: it reads the same
+  // news but never writes to the database, spends almost no LLM quota, sends no analytics and stays out of search.
+  staging: isStaging(env),
 
   // llama-3.1-8b-instant was shut down on Groq (free/dev tier) on 2026-08-16.
   groqModel: env.GROQ_MODEL || "openai/gpt-oss-20b",
@@ -50,6 +59,7 @@ if (config.askModel !== config.groqModel) {
 }
 // Questions per day for the whole service: at most 60% of the model's daily requests, whatever ASK_DAILY_TOTAL says.
 config.askDailyTotal = Math.min(Number(env.ASK_DAILY_TOTAL) || Infinity, Math.floor(config.llmDailyRequests * 0.6));
+if (config.staging) config.askDailyTotal = Math.min(config.askDailyTotal, 10);
 config.askDailyPerClient = Number(env.ASK_DAILY_PER_CLIENT) || 15;
 
 const missing = [];

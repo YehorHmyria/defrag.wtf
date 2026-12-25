@@ -121,3 +121,11 @@ test("client router: Ukrainian addresses open the same pages", async () => {
   assert.deepEqual(parseRoute("/uk"), { name: "home" });
   assert.ok(isUkPath("/uk") && isUkPath(`/uk/event/${id}`) && !isUkPath("/") && !isUkPath("/ukraine"));
 });
+
+test("New Year decorations: season dates and the greeted year", async () => {
+  const { isFestiveSeason, greetedYear } = await import("../client/src/lib/festive.js");
+  const on = (y, m, d) => isFestiveSeason(new Date(y, m - 1, d));
+  assert.deepEqual([on(2026, 12, 14), on(2026, 12, 15), on(2027, 1, 10), on(2027, 1, 11), on(2027, 7, 1)], [false, true, true, false, false]);
+  assert.equal(greetedYear(new Date(2026, 11, 25)), 2027);
+  assert.equal(greetedYear(new Date(2027, 0, 5)), 2027);
+});

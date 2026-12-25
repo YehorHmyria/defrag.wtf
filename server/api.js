@@ -19,6 +19,8 @@ import { assetsFor, countBySymbol, marketView, eventMarket } from "./marketstats
 import { buildEdition, resolveEditionDate, currentEditionDate, editionWindow, neighbours, ARCHIVE_DAYS } from "./coffeed.js";
 
 export const router = express.Router();
+// on staging picks keep their source text: descriptions would use up the production quota
+const describe = config.staging ? undefined : describePicks;
 
 const COLS =
   "id,title,summary,short_tag,impact_score,original_url,source_name,source_kind,published_at,created_at," +
@@ -348,7 +350,7 @@ export async function loadEdition(requestedDate, stack = []) {
   const edition = buildEdition(groupEvents(articles, stack), { date, stackSet: stack.length > 0 });
   let tip = null;
   try {
-    tip = tipOfDay((await getPicks({ describe: describePicks })).items, edition.to);
+    tip = tipOfDay((await getPicks({ describe })).items, edition.to);
   } catch (err) {
     console.error("❌ coffeed tip:", err.message); // the edition works without it
   }
@@ -363,7 +365,7 @@ export function editionDates() {
 }
 
 /** Current picks with model descriptions (also the picks page text). */
-export const loadPicks = () => getPicks({ describe: describePicks });
+export const loadPicks = () => getPicks({ describe });
 
 router.get("/api/picks", guard(async (req, res) => {
   res.json(await loadPicks());
@@ -591,6 +593,7 @@ const safeEqual = (a = "", b = "") => {
 
 function trigger(secret, res) {
   if (!config.isConfigured || !safeEqual(secret, config.secret)) return res.status(401).json({ error: "Unauthorized" });
+  if (config.staging) return res.status(403).json({ error: "Ingestion is off on staging" });
   if (runState.running) return res.status(409).json({ status: "already_running" });
   res.json({ status: "started", timestamp: new Date().toISOString() });
   runDefragProcess().catch((err) => console.error("❌ Background ingestion error:", err));

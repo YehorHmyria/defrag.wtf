@@ -3,6 +3,7 @@ import { Newspaper, Coffee, Sparkles, MessageCircleQuestion, Menu, X, Radar, Sha
 import { TABS, hrefOf, onTabClick } from './nav';
 import { useInstallMode, promptInstall } from '../lib/install';
 import { track } from '../lib/analytics';
+import { FestiveToggle } from './Festive';
 
 const ICONS = {
   feed: Newspaper, coffeed: Coffee, picks: Sparkles, ask: MessageCircleQuestion,
@@ -16,7 +17,7 @@ const Count = ({ n, className = '' }) => (n > 0
   : null);
 
 /** Phone and tablet navigation: four main sections and "More", which opens a sheet with the others. */
-const BottomNav = ({ tab, setTab, savedCount, radarCount }) => {
+const BottomNav = ({ tab, setTab, savedCount, radarCount, festive }) => {
   const [open, setOpen] = useState(false);
   const [iosSteps, setIosSteps] = useState(false);
   const install = useInstallMode();
@@ -60,6 +61,9 @@ const BottomNav = ({ tab, setTab, savedCount, radarCount }) => {
                 );
               })}
             </nav>
+            {festive && (
+              <FestiveToggle {...festive} className="mt-2 flex h-12 w-full items-center gap-3 border border-base-border px-3 text-[12px] uppercase tracking-[0.08em] text-muted" />
+            )}
             {install && (
               <button onClick={onInstall} aria-expanded={install === 'ios' ? iosSteps : undefined}
                 className="mt-2 flex h-12 w-full items-center gap-3 bg-[#232323] px-3 text-[12px] uppercase tracking-[0.08em] text-white">

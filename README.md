@@ -157,6 +157,10 @@ This installs dependencies and builds the client into static assets.
 
 * Backend is compatible with Railway, Fly.io, Render, or similar Node.js platforms.
 * A `railway.json` file is included for Railway deployments.
+* **Production** deploys from `main`, **staging** from the `staging` branch (Railway service `defrag-staging`, `APP_ENV=staging`).
+* `APP_ENV=staging`, or any Railway environment not named `production`, is a test copy: it reads the production news, never runs ingestion
+  or writes to the database, allows 10 Ask questions a day, sends no analytics and is closed to search engines.
+* To test: `git push origin my-branch:staging`. To release: merge to `main`.
 * Supabase is used as the hosted database.
 
 ---

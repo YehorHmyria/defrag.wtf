@@ -245,7 +245,7 @@ export function eventFeedItem(e, lang = "en") {
 
 // ---- robots.txt and llms.txt --------------------------------------------------------------
 
-export const robotsTxt = (site) => `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${site}/sitemap.xml\n`;
+export const robotsTxt = (site, { closed = false } = {}) => closed ? "User-agent: *\nDisallow: /\n" : `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${site}/sitemap.xml\n`;
 
 export function llmsTxt(site, { sources = [], editions = [], entities = [], events = [] } = {}) {
   const md = (s) => String(s).replace(/[[\]]/g, "");
